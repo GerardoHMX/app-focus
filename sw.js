@@ -1,6 +1,6 @@
 // Service worker: permite instalar la app y usarla sin internet.
 // Sube el número de versión cada vez que publiques cambios.
-const VERSION = 'buho-focus-v10';
+const VERSION = 'buho-focus-v11';
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'firebase-config.js',
   'js/app.js', 'js/store.js', 'js/plans.js', 'js/mascots.js', 'js/audio.js', 'js/music.js', 'js/sync.js',
@@ -23,6 +23,8 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  // Comparte dominio con el widget de Lienzo Web: ese va siempre directo a la red.
+  if (url.pathname.startsWith('/lienzo-web/')) return;
   const sameOrigin = url.origin === self.location.origin;
   const fonts = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
   if (!sameOrigin && !fonts) return; // Firebase y Google van directo a la red.

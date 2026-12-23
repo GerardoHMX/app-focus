@@ -218,6 +218,7 @@ const SCREENS = {
         <button data-a="go" data-v="progreso">${I.stats}<span>Progreso</span></button>
         <button data-a="go" data-v="ajustes">${I.gear}<span>Ajustes</span></button>
       </nav>
+      <button class="btn link opinar" data-a="opinar">Opinar sobre la app</button>
     </div>`;
   },
 
@@ -731,6 +732,7 @@ const ACTIONS = {
     render();
     if (R && !R.paused && !R.waiting && chainWanted()) feedChain(false);
   },
+  opinar: () => document.dispatchEvent(new Event('lienzo-opinar')),
   'finish-onboard': () => { S.onboarded = true; persist(); screen = 'home'; render(); },
   mode: (v) => { S.mode = v; persist(); render(); },
   preset: (v) => { S.freeMin = +v; S.freeCustom = false; persist(); render(); },

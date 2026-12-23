@@ -226,6 +226,10 @@ h1:focus { outline: none; }
 }
 .dock button:hover { color: var(--ink); background: var(--bg); }
 
+/* Widget de Lienzo Web: la promoción baja para no tapar la cabecera; el botón sale si el widget cargó */
+:root { --lienzo-arriba: 62px; }
+html:not([data-lienzo-opinar]) .opinar { display: none; }
+
 .field { display: flex; flex-direction: column; gap: 6px; text-align: left; font-weight: 700; }
 .field span { display: flex; justify-content: space-between; }
 .field small { color: var(--muted); }
