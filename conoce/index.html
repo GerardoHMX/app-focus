@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Búho Focus · Tú estudias, tu mascota cuida el tiempo</title>
+  <meta name="description" content="Temporizador para estudiar por bloques con ocho mascotas, música y pausas activas. Gratis, sin crear cuenta, en el celular, la tablet y la computadora.">
+  <link rel="canonical" href="https://gerardohmx.github.io/app-focus/conoce/">
+  <meta name="theme-color" content="#141B2D">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="es_MX">
+  <meta property="og:title" content="Búho Focus · Tú estudias, tu mascota cuida el tiempo">
+  <meta property="og:description" content="Ocho mascotas, música y pausas activas para estudiar por bloques. Gratis y sin crear cuenta.">
+  <meta property="og:url" content="https://gerardohmx.github.io/app-focus/conoce/">
+  <meta property="og:image" content="https://gerardohmx.github.io/app-focus/conoce/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+  <!-- Los temas y las animaciones de las mascotas son los de la app -->
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body data-theme="noche" class="conoce">
+  <a class="saltar" href="#prueba">Saltar al contenido</a>
+
+  <header class="cabeza">
+    <a class="marca" href="#inicio"><span class="marca-cara" data-cara></span>Búho Focus</a>
+    <nav aria-label="Secciones">
+      <a href="#prueba">Pruébalo</a>
+      <a href="#pausas">Pausas</a>
+      <a href="#sesion">Tu sesión</a>
+      <a href="#sonido">Sonido</a>
+      <a href="#preguntas">Preguntas</a>
+    </nav>
+    <button class="btn opinar" type="button">Opinar</button>
+  </header>
+
+  <main>
+    <section class="portada" id="inicio">
+      <div class="paisaje" id="paisaje" aria-hidden="true"></div>
+      <div class="portada-texto">
+        <h1><span class="renglon">Tú estudias.</span> <span id="quien">El búho</span> cuida el&nbsp;tiempo.</h1>
+        <p class="entrada">Un temporizador para estudiar por bloques, con música, pausas que sí descansan y una mascota que te acompaña hasta el final.</p>
+        <div class="acciones">
+          <a class="btn primary big" href="../">Abrir Búho Focus</a>
+          <button class="btn big" type="button" id="suMusica" aria-pressed="false">Escuchar su música</button>
+        </div>
+        <p class="nota">Gratis y sin crear cuenta. En el celular, la tablet y la computadora.</p>
+      </div>
+      <div class="portada-pet idle" id="portadaPet" aria-hidden="true"></div>
+      <fieldset class="elenco">
+        <legend>Elige tu compañía y cambia toda la página</legend>
+        <div class="elenco-fila" id="elenco"></div>
+      </fieldset>
+    </section>
+
+    <section class="franja" id="prueba">
+      <div class="dos">
+        <div class="copia">
+          <h2>Un minuto, aquí&nbsp;mismo</h2>
+          <p class="entrada">Este es el temporizador de la app. Ponlo como te guste y enfócate un minuto en algo: tu mascota avanza contigo.</p>
+          <fieldset class="grupo"><legend>Avance</legend><div class="opciones cuatro" id="vistas"></div></fieldset>
+          <fieldset class="grupo"><legend>Números</legend><div class="opciones tres" id="numeros"></div></fieldset>
+        </div>
+        <div class="demo">
+          <div id="reloj"></div>
+          <p class="bubble" id="dice" role="status"></p>
+          <button class="btn primary big" type="button" id="empezar">Empezar 1 minuto</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="calma" id="pausas">
+      <div class="dos inversa">
+        <div class="copia">
+          <h2>La pausa también&nbsp;cuenta</h2>
+          <p class="entrada">Al terminar un bloque, tu mascota te propone qué hacer y lo hace contigo. Son diez actividades y no se repiten hasta que salen todas.</p>
+          <div class="fichas" id="actividades" role="group" aria-label="Actividades de pausa"></div>
+        </div>
+        <div class="descanso">
+          <div class="descanso-escena" id="escena"></div>
+          <p class="bubble" id="consejo" role="status"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="sesion" id="sesion">
+      <div class="copia centro">
+        <h2>Di cuántas horas tienes. El&nbsp;plan se arma&nbsp;solo.</h2>
+        <p class="entrada">Bloques de enfoque, pausas cortas y pausas largas, con el método que prefieras.</p>
+      </div>
+      <div class="plan">
+        <div class="plan-control">
+          <label for="horas">Voy a estudiar <output id="horasTxt" for="horas">3 h</output></label>
+          <input type="range" id="horas" min="1" max="6" step="0.5" value="3">
+        </div>
+        <div class="fichas" id="metodos" role="group" aria-label="Método de estudio"></div>
+        <div class="linea" id="linea" role="img"></div>
+        <p class="clave"><span class="k-foco">Enfoque</span><span class="k-corta">Pausa</span><span class="k-larga">Pausa larga</span></p>
+        <p class="resumen" id="resumen" role="status"></p>
+      </div>
+    </section>
+
+    <section class="franja" id="sonido">
+      <div class="copia">
+        <h2>Cada mascota trae su&nbsp;música</h2>
+        <p class="entrada">Seis ambientes que se crean en tu dispositivo, sin descargar canciones y sin anuncios. Toca uno para oírlo.</p>
+      </div>
+      <div class="pistas" id="pistas"></div>
+      <div class="alarmas">
+        <h3>Y elige cómo te avisa</h3>
+        <div class="fichas" id="alarmas" role="group" aria-label="Sonidos de alarma"></div>
+      </div>
+    </section>
+
+    <section class="avance" id="avance">
+      <div class="dos">
+        <div class="nivel">
+          <div class="nivel-pet idle" id="nivelPet" aria-hidden="true"></div>
+          <label for="nivel" id="nivelTxt">Nivel 1</label>
+          <input type="range" id="nivel" min="1" max="10" value="6">
+          <p class="nota" id="nivelNota" role="status"></p>
+        </div>
+        <div class="copia">
+          <h2>Tu esfuerzo se&nbsp;nota</h2>
+          <p class="entrada">Tu mascota sube de nivel con los minutos que te enfocas y se gana bufanda, lentes y birrete. Mueve el control para verla crecer.</p>
+          <div class="metas">
+            <h3>¿A dónde se va tu tiempo?</h3>
+            <p>Crea proyectos con una meta de horas y mira cuánto llevas. También ves tu racha, tus mejores horas y todo tu año.</p>
+            <ul id="metas"></ul>
+            <p class="ejemplo">Datos de ejemplo</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="franja" id="preguntas">
+      <div class="dos arriba">
+        <div class="copia">
+          <h2>Preguntas</h2>
+          <details open><summary>¿Cuánto cuesta?</summary><p>Nada. No tiene anuncios durante tus sesiones ni pide crear una cuenta. El <a href="https://github.com/GerardoHMX/app-focus">código está en GitHub</a>.</p></details>
+          <details><summary>¿Sigue contando si uso otra app?</summary><p>Sí. El tiempo sigue aunque cambies de app o bloquees la pantalla. Para que la campana suene en ese momento, no cierres Búho Focus. En iPhone revisa también que el interruptor de silencio esté apagado.</p><p>Si el sistema llega a detener el sonido, al volver encontrarás el tiempo y tu progreso al día.</p></details>
+          <details><summary>¿Quién ve lo que estudio?</summary><p>Solo tú. Tu nombre, tus actividades y tu progreso se guardan en tu dispositivo.</p></details>
+          <details><summary>¿Funciona sin internet?</summary><p>Sí, después de abrirla la primera vez.</p></details>
+          <details><summary>¿Y si no quiero una mascota?</summary><p>Elige «Solo reloj»: un reloj grande que se va vaciando, con el color de fondo que tú quieras.</p></details>
+        </div>
+        <div class="copia" id="instalar">
+          <h2>Llévala en tu&nbsp;celular</h2>
+          <p class="entrada">Se instala desde el navegador, sin pasar por una tienda.</p>
+          <dl class="equipos">
+            <dt>iPhone y iPad</dt><dd>Ábrela en Safari, toca <b>Compartir</b> y elige <b>Agregar a pantalla de inicio</b>.</dd>
+            <dt>Android</dt><dd>Ábrela en Chrome, toca el menú <b>⋮</b> y elige <b>Instalar app</b>.</dd>
+            <dt>Computadora</dt><dd>En Chrome o Edge, usa el ícono de instalar de la barra de direcciones.</dd>
+          </dl>
+          <a class="btn primary big" href="../">Abrir Búho Focus</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="cierre">
+      <h2>¿Quién estudia contigo?</h2>
+      <p class="entrada">Mándasela a quien tiene examen esta semana.</p>
+      <div class="acciones">
+        <a class="btn primary big" target="_blank" rel="noopener" href="https://wa.me/?text=T%C3%BA%20estudias%2C%20tu%20mascota%20cuida%20el%20tiempo%3A%20https%3A%2F%2Fgerardohmx.github.io%2Fapp-focus%2Fconoce%2F">Enviar por WhatsApp</a>
+        <button class="btn big" type="button" id="compartir">Compartir enlace</button>
+      </div>
+      <div class="graduados" id="graduados" aria-hidden="true"></div>
+    </section>
+  </main>
+
+  <footer class="pie">
+    <span>Búho Focus es gratis y de código abierto.</span>
+    <a href="https://github.com/GerardoHMX/app-focus">Código en GitHub</a>
+    <button class="opinar" type="button">Opinar sobre la app</button>
+  </footer>
+
+  <!-- La página se recorre como una sesión: la mascota avanza conforme bajas -->
+  <div class="recorrido">
+    <div class="ride" aria-hidden="true">
+      <div class="rider" id="viajero" style="left:3%"></div>
+      <div class="rail"><span class="fill" id="recorrido" style="width:0"></span></div>
+    </div>
+    <a class="btn primary" href="../">Abrir la app</a>
+  </div>
+
+  <p class="aviso" id="aviso" role="status"></p>
+  <audio id="bg-audio" playsinline></audio>
+  <audio id="bg-audio-2" playsinline></audio>
+  <audio id="fx-audio" playsinline></audio>
+  <script type="module" src="pagina.js"></script>
+  <!-- Widgets de Lienzo Web: promoción, café y opiniones. Se ocultan mientras corre el minuto de prueba -->
+  <script src="https://tuwebapp.es/widget/v1.js" data-theme="glass" data-feedback="manual" data-when="body:not([data-prueba=corre])" defer></script>
+</body>
+</html>

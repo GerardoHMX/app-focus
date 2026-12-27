@@ -10,6 +10,8 @@ Funciona en el celular, la tablet y la PC con solo abrir un enlace. Se puede
 instalar como app y funciona sin internet.
 
 > **Pruébala:** <https://gerardohmx.github.io/app-focus/>
+>
+> **Página de presentación:** <https://gerardohmx.github.io/app-focus/conoce/>
 
 ---
 
@@ -205,6 +207,7 @@ js/plans.js           métodos de estudio y armado de sesiones
 js/store.js           guardado local, estadísticas y niveles
 js/sync.js            sincronización con Google (Firebase)
 icons/                íconos de la app
+conoce/               página de presentación; usa los módulos y estilos de la app
 ```
 
 ## Licencia
