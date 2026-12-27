@@ -36,8 +36,9 @@ vaciando y el color de fondo que quieras.
 
 Los ojos de tu mascota siguen el cursor o el dedo.
 
-En **Reloj y avance** eliges cómo se ve el tiempo: anillo, reloj, barra (tu
-mascota va sentada en ella) o bloques; y los números: clásicos, modernos o retro.
+En **Estilo del reloj** (botón «Estilo» en el inicio) eliges cómo se ve el tiempo: anillo, reloj, barra (tu
+mascota avanza sobre ella a su manera: el gato cuelga la cola, el robot rueda,
+la ballena nada…) o bloques; y los números: clásicos, modernos o retro.
 
 La app funciona en **vertical y horizontal**, en **español e inglés**.
 

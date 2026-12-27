@@ -68,7 +68,7 @@ export function faceHTML(face, { left, pet = '', scene = '', time = '' }) {
   }
   if (face === 'barra') {
     return `<section class="stage bar-stage">${time}
-      <div class="ride ${pet ? '' : 'empty'}">${pet ? `<div class="rider" style="left:${rider(p)}%">${pet}</div>` : ''}
+      <div class="ride ${pet ? '' : 'empty'}">${pet ? `<div class="rider ${p > 0.6 ? 'late' : ''}" style="left:${rider(p)}%">${pet}</div>` : ''}
         <div class="rail"><span class="fill" style="width:${p * 100}%"></span></div></div></section>`;
   }
   if (face === 'bloques') {
@@ -96,10 +96,23 @@ export function updateFace(root, left) {
   const fill = q('.rail .fill');
   if (fill) fill.style.width = `${p * 100}%`;
   const r = q('.rider');
-  if (r) r.style.left = `${rider(p)}%`;
+  if (r) {
+    r.style.left = `${rider(p)}%`;
+    r.classList.toggle('late', p > 0.6); // el objeto de la pausa pasa al otro lado para no salirse
+  }
   const n = lit(p);
   root.querySelectorAll('.blocks i').forEach((b, i) => b.classList.toggle('on', i < n));
 }
+
+// Miniaturas para elegir: se reconocen sin leer.
+const THUMBS = {
+  anillo: '<circle cx="32" cy="22" r="16" fill="none" stroke="var(--track)" stroke-width="5"/><path d="M32 6a16 16 0 1 1-15.2 21" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linecap="round"/>',
+  sectores: '<circle cx="32" cy="22" r="18" fill="none" stroke="var(--ink)" stroke-width="2.5"/><path d="M32 22V8a14 14 0 1 0 14 14z" fill="var(--accent)" transform="matrix(-1 0 0 1 64 0)"/>',
+  barra: '<path d="M27 26v-9l2-6 4 4h4l4-4 2 6v9z" fill="var(--ink)"/><rect x="4" y="26" width="56" height="10" rx="5" fill="var(--track)"/><rect x="4" y="26" width="35" height="10" rx="5" fill="var(--accent)"/>',
+  bloques: `<rect x="4" y="14" width="56" height="16" fill="none" stroke="var(--ink)" stroke-width="2"/>${[0, 1, 2, 3, 4, 5, 6].map((i) => `<rect x="${7.5 + i * 7.1}" y="17.5" width="5.5" height="9" fill="var(--${i < 4 ? 'accent' : 'track'})"/>`).join('')}`
+};
+export const faceThumb = (id) => `<svg class="thumb" viewBox="0 0 64 44" aria-hidden="true">${THUMBS[id]}</svg>`;
+export const digitsThumb = (id) => `<span class="time thumb-time dg-${id}" aria-hidden="true">${inner(id, '12:34')}</span>`;
 
 // ---------- Ojos que siguen el cursor (o el dedo) ----------
 let look = null;

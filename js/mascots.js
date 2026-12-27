@@ -47,121 +47,170 @@ export const UNLOCKS = [
 
 // Accesorios genéricos: bufanda (cuello en y), lentes (dos ojos), birrete (cima).
 const scarf = (x1, x2, y) => `<path d="M${x1} ${y} q${(x2 - x1) / 2} 12 ${x2 - x1} 0 l0 8 q-${(x2 - x1) / 2} 12 -${x2 - x1} 0z" fill="#E4572E"/><path d="M${x2 - 14} ${y + 8} l4 15 l8 -3 l-4 -14z" fill="#C8461F"/>`;
-const glasses = (ax, bx, y, r) => `<g fill="none" stroke="#2B2B2B" stroke-width="3"><circle cx="${ax}" cy="${y}" r="${r}"/><circle cx="${bx}" cy="${y}" r="${r}"/><path d="M${ax + r} ${y} H${bx - r}"/></g>`;
+const glasses = (ax, bx, y, r, c = '#2B2B2B') => `<g fill="none" stroke="${c}" stroke-width="3"><circle cx="${ax}" cy="${y}" r="${r}"/><circle cx="${bx}" cy="${y}" r="${r}"/><path d="M${ax + r} ${y} H${bx - r}"/></g>`;
 const cap = (cx, y) => `<path d="M${cx - 30} ${y + 12} L${cx} ${y} L${cx + 30} ${y + 12} L${cx} ${y + 24}Z" fill="#1A1A1A"/><rect x="${cx - 12}" y="${y + 15}" width="24" height="9" fill="#1A1A1A"/><path d="M${cx + 28} ${y + 12} v14" stroke="#F5B84C" stroke-width="2.5"/>`;
 const acc = (lvl, s, g, c) => `${lvl >= 3 ? s : ''}${lvl >= 6 ? g : ''}${lvl >= 10 ? c : ''}`;
 
-const OWL = (lvl) => `
-<svg class="m-svg" viewBox="0 0 120 124" overflow="visible" aria-hidden="true">
-  <path class="wing wl" d="M24 60 q-16 20 -8 46 q12 -6 16 -22z" fill="#5A4890"/>
-  <path class="wing wr" d="M96 60 q16 20 8 46 q-12 -6 -16 -22z" fill="#5A4890"/>
-  <path d="M24 40 L28 12 L48 30Z M96 40 L92 12 L72 30Z" fill="#6E5AA8"/>
-  <ellipse cx="60" cy="72" rx="42" ry="46" fill="#6E5AA8"/>
-  <ellipse cx="60" cy="86" rx="25" ry="27" fill="#A99BD6"/>
-  <circle cx="43" cy="56" r="16" fill="#F4EEDC"/><circle cx="77" cy="56" r="16" fill="#F4EEDC"/>
-  <g class="eyes"><g class="blink" fill="#141B2D"><circle cx="45" cy="57" r="7"/><circle cx="75" cy="57" r="7"/><circle cx="47" cy="54" r="2" fill="#fff"/><circle cx="77" cy="54" r="2" fill="#fff"/></g></g>
-  <path d="M55 68h10l-5 9z" fill="#F5B84C"/>
-  <path d="M46 117h8M66 117h8" stroke="#F5B84C" stroke-width="5" stroke-linecap="round"/>
-  ${acc(lvl, '<path d="M28 96 q32 14 64 0 l0 9 q-32 14 -64 0z" fill="#E4572E"/><path d="M74 104 l5 16 l9 -3 l-5 -15z" fill="#C8461F"/>',
-    '<g fill="none" stroke="#2B2B2B" stroke-width="3"><circle cx="43" cy="56" r="17"/><circle cx="77" cy="56" r="17"/></g>', cap(60, 10))}
+// Todas comparten lienzo (120 x 124, con los pies en y = 121) y tienen dos posturas:
+// `off-bar` es la normal y `on-bar` la que usan sobre la barra de avance.
+const svg = (body) => `
+<svg class="m-svg" viewBox="0 0 120 124" overflow="visible" aria-hidden="true">${body}
 </svg>`;
 
-const WHALE = (lvl) => `
-<svg class="m-svg" viewBox="0 0 140 110" overflow="visible" aria-hidden="true">
-  <g class="spout"><path d="M84 24 q-2 -10 -10 -14 M84 24 q0 -12 0 -18 M84 24 q2 -10 10 -14" stroke="#7CC4EA" stroke-width="3.5" fill="none" stroke-linecap="round"/></g>
-  <path class="tail" d="M30 66 C18 60 8 48 4 34 C14 38 22 44 26 50 C24 40 28 30 34 24 C38 38 38 54 36 66Z" fill="#3E8FC6"/>
-  <path d="M24 70 C24 42 50 26 82 26 C114 26 132 46 132 68 C132 90 110 100 80 100 L44 100 C32 100 24 88 24 70Z" fill="#4FA3D9"/>
-  <path d="M36 86 C56 96 104 96 126 80 C120 94 102 100 80 100 L44 100 C38 100 34 94 36 86Z" fill="#D6EEF8"/>
-  <path class="wing wl" d="M66 84 q-8 16 6 24 q6 -12 2 -24z" fill="#3E8FC6"/>
-  <g class="eyes"><g class="blink"><circle cx="104" cy="60" r="6" fill="#12344A"/><circle cx="106" cy="58" r="2" fill="#fff"/></g></g>
-  <ellipse cx="114" cy="73" rx="6" ry="3.5" fill="#F7A8B8"/>
-  <path d="M102 79 q8 6 16 -1" stroke="#12344A" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-  ${acc(lvl, '<path d="M86 31 q16 -8 30 6 l-5 6 q-11 -9 -24 -4z" fill="#E4572E"/>',
-    '<circle cx="104" cy="60" r="10" fill="none" stroke="#2B2B2B" stroke-width="3"/><path d="M94 60 h-8" stroke="#2B2B2B" stroke-width="3"/>', cap(90, 6))}
-</svg>`;
+// Ojos grandes con doble brillo; se mueven con el cursor y parpadean.
+const eye = (x, y, rx, ry, c = '#22242C') => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${c}"/><circle cx="${x + rx * 0.35}" cy="${y - ry * 0.4}" r="${rx * 0.34}" fill="#fff"/><circle cx="${x - rx * 0.35}" cy="${y + ry * 0.42}" r="${rx * 0.17}" fill="#fff" opacity=".8"/>`;
+const eyes = (inner) => `<g class="eyes"><g class="blink">${inner}</g></g>`;
+const blush = (a, b, y, c = '#F58FA0') => `<ellipse cx="${a}" cy="${y}" rx="5.5" ry="3.4" fill="${c}" opacity=".55"/><ellipse cx="${b}" cy="${y}" rx="5.5" ry="3.4" fill="${c}" opacity=".55"/>`;
 
-const CAPYBARA = (lvl) => `
-<svg class="m-svg" viewBox="0 0 140 126" overflow="visible" aria-hidden="true">
-  <ellipse class="wing wl" cx="26" cy="90" rx="9" ry="15" fill="#8B6239"/>
-  <ellipse class="wing wr" cx="114" cy="90" rx="9" ry="15" fill="#8B6239"/>
-  <ellipse cx="70" cy="92" rx="46" ry="30" fill="#9A6A3A"/>
-  <ellipse cx="50" cy="120" rx="11" ry="5" fill="#7E5530"/><ellipse cx="90" cy="120" rx="11" ry="5" fill="#7E5530"/>
-  <circle cx="38" cy="34" r="8" fill="#7E5530"/><circle cx="102" cy="34" r="8" fill="#7E5530"/>
-  <rect x="28" y="28" width="84" height="64" rx="30" fill="#A8774A"/>
-  <ellipse cx="70" cy="74" rx="27" ry="16" fill="#8B6239"/>
-  <ellipse cx="62" cy="70" rx="3.2" ry="2.2" fill="#3A2615"/><ellipse cx="78" cy="70" rx="3.2" ry="2.2" fill="#3A2615"/>
-  <g class="eyes"><g class="blink" fill="#2A1A0E"><circle cx="50" cy="54" r="4.5"/><circle cx="90" cy="54" r="4.5"/></g></g>
-  <path d="M64 81 q6 4 12 0" stroke="#3A2615" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-  <circle cx="70" cy="22" r="10" fill="#F2B233"/><path d="M70 12 q6 -6 12 -2 q-6 5 -12 2z" fill="#5BAA5B"/>
-  ${acc(lvl, scarf(36, 104, 94), glasses(50, 90, 54, 10), cap(70, -6))}
-</svg>`;
+// Búho: se agarra de la barra con las garras y aletea para no caerse.
+const OWL = (lvl) => svg(`
+  <path class="wing wl" d="M27 66 C10 78 8 98 17 114 C21 112 23 109 24 106 C27 107 30 104 31 101 C35 101 38 96 38 88Z" fill="#54428C"/>
+  <path class="wing wr" d="M93 66 C110 78 112 98 103 114 C99 112 97 109 96 106 C93 107 90 104 89 101 C85 101 82 96 82 88Z" fill="#54428C"/>
+  <path d="M60 52 C92 52 99 84 92 106 C88 118 76 121 60 121 C44 121 32 118 28 106 C21 84 28 52 60 52Z" fill="#6E5AA8"/>
+  <path d="M60 74 C80 74 84 92 80 105 C77 114 70 117 60 117 C50 117 43 114 40 105 C36 92 40 74 60 74Z" fill="#B9ADE2"/>
+  <path d="M46 88q4 5 8 0M56 88q4 5 8 0M66 88q4 5 8 0M51 97q4 5 8 0M61 97q4 5 8 0M46 106q4 5 8 0M56 106q4 5 8 0M66 106q4 5 8 0" fill="none" stroke="#8E7CC6" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M22 44 C18 28 19 14 23 5 C34 9 45 16 52 24Z M98 44 C102 28 101 14 97 5 C86 9 75 16 68 24Z" fill="#6E5AA8"/>
+  <path d="M27 30 C25 22 25 16 27 12 C33 15 38 18 42 22Z M93 30 C95 22 95 16 93 12 C87 15 82 18 78 22Z" fill="#A996DC"/>
+  <path d="M60 16 C88 16 101 32 100 50 C99 70 82 80 60 80 C38 80 21 70 20 50 C19 32 32 16 60 16Z" fill="#7C68B8"/>
+  <path d="M60 34 C68 24 96 26 95 50 C94 68 74 74 60 72 C46 74 26 68 25 50 C24 26 52 24 60 34Z" fill="#EFE7F9"/>
+  <path d="M60 18 l5 9 l-5 7 l-5 -7z M47 20 l4 6 M73 20 l-4 6" fill="#A996DC" stroke="#A996DC" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="42" cy="49" r="14.5" fill="#FFFFFF"/><circle cx="78" cy="49" r="14.5" fill="#FFFFFF"/>
+  ${eyes(`<circle cx="43" cy="49" r="11" fill="#F2A93B"/><circle cx="77" cy="49" r="11" fill="#F2A93B"/>${eye(43, 49, 7.8, 8.4, '#1A1730')}${eye(77, 49, 7.8, 8.4, '#1A1730')}`)}
+  ${blush(33, 87, 65)}
+  <path d="M60 56 C65 56 67 59 66 62 C65 67 62 70 60 72 C58 70 55 67 54 62 C53 59 55 56 60 56Z" fill="#F5B84C"/><path d="M56 60 q4 -3 8 0" stroke="#FBD98C" stroke-width="2" fill="none" stroke-linecap="round"/>
+  <g class="off-bar" stroke="#F5B84C" stroke-width="5" stroke-linecap="round"><path d="M42 120h1M48 121h1M54 120h1M66 120h1M72 121h1M78 120h1"/></g>
+  <g class="on-bar" stroke="#E98F2E" stroke-width="5.5" stroke-linecap="round" fill="none"><path d="M41 118v9M48 118v12M55 118v9M65 118v9M72 118v12M79 118v9"/><path d="M41 128v2M48 131v2M55 128v2M65 128v2M72 131v2M79 128v2" stroke="#6B3F0C" stroke-width="3"/></g>
+  ${acc(lvl, scarf(32, 88, 77), glasses(42, 78, 49, 16), cap(60, 1))}`);
 
-const ROBOT = (lvl) => `
-<svg class="m-svg" viewBox="0 0 120 130" overflow="visible" aria-hidden="true">
-  <rect class="wing wl" x="16" y="80" width="12" height="30" rx="6" fill="#8FA0C6"/>
-  <rect class="wing wr" x="92" y="80" width="12" height="30" rx="6" fill="#8FA0C6"/>
-  <path d="M60 22 V8" stroke="#9FB0D6" stroke-width="3"/><circle class="led" cx="60" cy="7" r="5" fill="#3DE0FF"/>
-  <rect x="18" y="40" width="8" height="16" rx="3" fill="#8FA0C6"/><rect x="94" y="40" width="8" height="16" rx="3" fill="#8FA0C6"/>
-  <rect x="24" y="22" width="72" height="52" rx="14" fill="#C9D4EA"/>
-  <rect x="32" y="30" width="56" height="36" rx="8" fill="#0B1020"/>
-  <g class="eyes"><g class="blink" fill="#3DE0FF"><rect x="42" y="40" width="10" height="12" rx="3"/><rect x="68" y="40" width="10" height="12" rx="3"/></g></g>
-  <path d="M51 58 q9 5 18 0" stroke="#3DE0FF" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-  <rect x="30" y="78" width="60" height="40" rx="10" fill="#AEBBD6"/>
-  <circle class="led" cx="44" cy="96" r="4" fill="#7CFFB2"/><rect x="56" y="90" width="24" height="12" rx="3" fill="#0B1020"/>
-  <path d="M60 96 h4 l2 -3 l3 6 l2 -3 h5" stroke="#3DE0FF" stroke-width="1.5" fill="none"/>
-  <rect x="38" y="118" width="16" height="8" rx="3" fill="#8FA0C6"/><rect x="66" y="118" width="16" height="8" rx="3" fill="#8FA0C6"/>
-  ${acc(lvl, scarf(30, 90, 74), glasses(47, 73, 46, 10), cap(60, 6))}
-</svg>`;
+// Ballena: nada por la barra; el agua la cubre un poco y echa su chorro.
+const WHALE = (lvl) => svg(`
+  <g class="spout"><path d="M62 34 q-1 -13 -13 -17 M62 34 q0 -14 0 -22 M62 34 q1 -13 13 -17" stroke="#7CC4EA" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="45" cy="22" r="2.6" fill="#7CC4EA"/><circle cx="79" cy="22" r="2.6" fill="#7CC4EA"/></g>
+  <g class="fluke"><path d="M22 92 C12 84 8 74 9 64 C3 62 -4 54 -5 43 C4 43 12 48 16 55 C19 47 27 42 36 42 C36 52 30 61 23 64 C23 74 28 80 34 84Z" fill="#3583BC"/><path d="M1 48 q8 2 14 11 M30 47 q-9 4 -12 12" fill="none" stroke="#6DB7E6" stroke-width="2.2" stroke-linecap="round"/></g>
+  <path d="M14 88 C14 56 38 36 70 36 C100 36 117 58 117 82 C117 108 96 121 66 121 C34 121 14 110 14 88Z" fill="#4A9FD8"/>
+  <path d="M32 58 C42 46 56 41 70 41 C80 41 89 44 96 50 C84 46 74 46 64 48 C50 50 40 55 32 58Z" fill="#8FCBF0" opacity=".8"/>
+  <circle cx="38" cy="68" r="3" fill="#7DBFE9"/><circle cx="47" cy="62" r="2.2" fill="#7DBFE9"/><circle cx="31" cy="76" r="2" fill="#7DBFE9"/>
+  <path d="M22 98 C48 108 86 106 113.5 91 C109 110 92 119.5 66 119.5 C43 119.5 28 113 22 98Z" fill="#E4F4FC"/>
+  <path d="M42 107q-1 6 4 12M54 109q-1 6 2 12M66 109q0 6 0 12M78 107q1 7 -1 13M90 103q2 7 -2 13" stroke="#B5DBEF" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+  <path class="wing wl" d="M52 94 C42 100 38 110 42 120 C52 118 60 110 62 98Z" fill="#3583BC"/>
+  ${eyes(`${eye(72, 77, 6.5, 8.2, '#123049')}${eye(104, 75, 5.6, 8, '#123049')}`)}
+  <path d="M64 63 q6 -4 12 -1 M99 61 q5 -2 9 1" stroke="#2C74A8" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+  ${blush(64, 110, 90)}
+  <path d="M80 88 q9 9 18 -1" stroke="#123049" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+  <g class="on-bar"><path class="wave" d="M-14 125 Q-6 121 0 115 q8 -8 16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0 q8 6 20 10 Q60 134 -14 125Z" fill="#8FD3F5"/><path class="wave w2" d="M-4 126 Q2 124 8 119 q8 -7 16 0 t16 0 t16 0 t16 0 t16 0 t16 0 q8 5 16 7 Q60 133 -4 126Z" fill="#D3F0FC"/></g>
+  ${acc(lvl, '<path d="M30 97 C52 108 92 106 116 88 l1 8 C94 115 52 117 29 105Z" fill="#E4572E"/><path d="M44 109 l-3 15 l9 1 l4 -14z" fill="#C8461F"/>',
+    glasses(72, 104, 77, 11), cap(72, 21))}`);
 
+// Capibara: se remoja en la barra, con las patas afuera y su yuzu en equilibrio.
+const CAPYBARA = (lvl) => svg(`
+  <g class="on-bar steam"><path d="M12 84 q-6 -7 0 -14 t0 -14 M108 80 q6 -7 0 -14 t0 -14" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" opacity=".45"/></g>
+  <path class="wing wl" d="M30 82 C16 88 14 106 22 114 C30 114 36 104 37 92Z" fill="#875C33"/>
+  <path class="wing wr" d="M90 82 C104 88 106 106 98 114 C90 114 84 104 83 92Z" fill="#875C33"/>
+  <path d="M60 66 C92 66 100 90 96 110 C94 119 80 121 60 121 C40 121 26 119 24 110 C20 90 28 66 60 66Z" fill="#9A6B3C"/>
+  <path d="M60 86 C76 86 82 98 79 109 C77 117 70 119 60 119 C50 119 43 117 41 109 C38 98 44 86 60 86Z" fill="#C79A66"/>
+  <path d="M34 92l3 5M31 100l3 5M86 92l-3 5M89 100l-3 5" stroke="#7E5530" stroke-width="2.2" stroke-linecap="round"/>
+  <ellipse cx="30" cy="29" rx="9" ry="10" fill="#875C33"/><ellipse cx="90" cy="29" rx="9" ry="10" fill="#875C33"/><ellipse cx="31" cy="30" rx="4.6" ry="5.6" fill="#E3A98C"/><ellipse cx="89" cy="30" rx="4.6" ry="5.6" fill="#E3A98C"/>
+  <path d="M60 20 C84 20 97 30 98 50 C99 72 86 84 60 84 C34 84 21 72 22 50 C23 30 36 20 60 20Z" fill="#B07D4C"/>
+  <path d="M42 26 C52 22 68 22 78 26 C70 28 50 28 42 26Z" fill="#CF9F6C"/>
+  <path d="M60 50 C80 50 86 60 84 70 C82 79 72 82 60 82 C48 82 38 79 36 70 C34 60 40 50 60 50Z" fill="#8F6238"/>
+  <path d="M60 52 C69 52 73 55 72 59 C71 63 66 65 60 65 C54 65 49 63 48 59 C47 55 51 52 60 52Z" fill="#5A3A20"/>
+  <ellipse cx="54.5" cy="58.5" rx="2.8" ry="2" fill="#2A1A0E"/><ellipse cx="65.5" cy="58.5" rx="2.8" ry="2" fill="#2A1A0E"/><path d="M53 54.5 q7 -2 14 0" stroke="#8F6238" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+  <path d="M60 65v5M60 70q-5 5 -10 1M60 70q5 5 10 1" stroke="#3A2413" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  ${eyes(`${eye(38, 47, 5.6, 6.4, '#2A1A0E')}${eye(82, 47, 5.6, 6.4, '#2A1A0E')}`)}
+  <path d="M30 43 q8 -6 16 0 M74 43 q8 -6 16 0" stroke="#875C33" stroke-width="4" fill="none" stroke-linecap="round"/>
+  ${blush(30, 90, 60)}
+  <g class="yuzu"><circle cx="60" cy="12" r="10.5" fill="#F5B52E"/><path d="M53 9 q3 -5 8 -5" stroke="#FCDD86" stroke-width="2.6" fill="none" stroke-linecap="round"/><circle cx="64" cy="15" r="1" fill="#D8931A"/><circle cx="58" cy="17" r="1" fill="#D8931A"/><path d="M60 3 q5 -8 13 -5 q-4 8 -13 5z" fill="#58A95A"/><path d="M60 4 v-4" stroke="#5B3A1E" stroke-width="2" stroke-linecap="round"/></g>
+  <g class="off-bar"><path d="M34 121 q0 -8 9 -8 t9 8z M68 121 q0 -8 9 -8 t9 8z" fill="#7E5530"/><path d="M40 121v-3M46 121v-3M74 121v-3M80 121v-3" stroke="#5B3A1E" stroke-width="1.8" stroke-linecap="round"/></g>
+  <g class="on-bar"><path d="M31 110 q9 -5 16 0 l1 14 q-1 8 -9 8 t-9 -8z M73 110 q9 -5 16 0 l1 14 q-1 8 -9 8 t-9 -8z" fill="#875C33"/><path d="M35 131v-5M39 132v-5M43 131v-5M77 131v-5M81 132v-5M85 131v-5" stroke="#4A2F17" stroke-width="2" stroke-linecap="round"/></g>
+  ${acc(lvl, scarf(32, 88, 82), glasses(38, 82, 47, 11), cap(60, lvl >= 10 ? 12 : 0))}`);
+
+// Robot: cambia los pies por ruedas y rueda por la barra.
+const ROBOT = (lvl) => svg(`
+  <path d="M60 18 V6" stroke="#8FA0C6" stroke-width="3.5"/><circle class="led" cx="60" cy="4" r="5.5" fill="#3DE0FF"/><circle cx="58.5" cy="2.5" r="1.6" fill="#fff"/>
+  <g class="wing wl"><rect x="13" y="80" width="12" height="25" rx="6" fill="#8294BF"/><path d="M13 90h12M13 95h12" stroke="#6377A6" stroke-width="2"/><path d="M14 104 q-3 9 3 11 M24 104 q3 9 -3 11" stroke="#C9D4EA" stroke-width="4" fill="none" stroke-linecap="round"/></g>
+  <g class="wing wr"><rect x="95" y="80" width="12" height="25" rx="6" fill="#8294BF"/><path d="M95 90h12M95 95h12" stroke="#6377A6" stroke-width="2"/><path d="M96 104 q-3 9 3 11 M106 104 q3 9 -3 11" stroke="#C9D4EA" stroke-width="4" fill="none" stroke-linecap="round"/></g>
+  <rect x="46" y="68" width="28" height="12" fill="#6377A6"/><path d="M46 72h28M46 76h28" stroke="#8FA0C6" stroke-width="1.6"/>
+  <path d="M38 78 H82 Q92 78 92 88 V104 Q92 114 82 114 H38 Q28 114 28 104 V88 Q28 78 38 78Z" fill="#AEBBD8"/><path d="M38 78 H82 Q92 78 92 88 V90 Q92 82 82 82 H38 Q28 82 28 90 V88 Q28 78 38 78Z" fill="#E3EAF7"/>
+  <rect x="50" y="87" width="32" height="18" rx="5" fill="#0D1430"/><path class="pulse" d="M54 96h6l3 -5l4 10l3 -5h8" stroke="#3DE0FF" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle class="led" cx="39" cy="91" r="4" fill="#7CFFB2"/><circle cx="39" cy="102" r="3" fill="#FFB454"/>
+  <rect x="12" y="34" width="11" height="22" rx="5" fill="#8294BF"/><rect x="97" y="34" width="11" height="22" rx="5" fill="#8294BF"/><path d="M15 41v8M105 41v8" stroke="#3DE0FF" stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="19" y="16" width="82" height="56" rx="20" fill="#CBD6EC"/><path d="M39 16 H81 Q98 16 100 32 Q95 21 81 21 H39 Q25 21 20 32 Q22 16 39 16Z" fill="#F3F6FC"/>
+  <rect x="27" y="25" width="66" height="39" rx="13" fill="#0D1430"/><path d="M36 29 H56 L46 40 Q36 41 32 45 V37 Q32 29 36 29Z" fill="#1E2A55"/>
+  <circle cx="24" cy="62" r="1.8" fill="#8294BF"/><circle cx="96" cy="62" r="1.8" fill="#8294BF"/>
+  ${eyes('<rect x="39" y="34" width="13" height="17" rx="6" fill="#3DE0FF"/><rect x="68" y="34" width="13" height="17" rx="6" fill="#3DE0FF"/><circle cx="48" cy="39" r="2.6" fill="#fff"/><circle cx="77" cy="39" r="2.6" fill="#fff"/>')}
+  <path d="M52 54 q8 7 16 0" stroke="#3DE0FF" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+  <ellipse cx="35" cy="55" rx="4" ry="2.4" fill="#FF7FB0" opacity=".75"/><ellipse cx="85" cy="55" rx="4" ry="2.4" fill="#FF7FB0" opacity=".75"/>
+  <g class="off-bar"><path d="M34 121 v-3 q0 -6 10 -6 t10 6 v3z M66 121 v-3 q0 -6 10 -6 t10 6 v3z" fill="#8294BF"/><path d="M34 120h20M66 120h20" stroke="#6377A6" stroke-width="3"/></g>
+  <g class="on-bar">${[42, 78].map((x) => `<g class="wheel"><circle cx="${x}" cy="114" r="11" fill="#39456B"/><circle cx="${x}" cy="114" r="6.5" fill="#C9D4EA"/><path d="M${x} 107.5v13M${x - 6.5} 114h13" stroke="#6377A6" stroke-width="2.2"/><circle cx="${x}" cy="114" r="2.2" fill="#3DE0FF"/></g>`).join('')}</g>
+  ${acc(lvl, scarf(30, 90, 71), glasses(45.5, 74.5, 43, 12, '#F5B84C'), cap(60, 2))}`);
+
+// Niño y niña: se sientan en la barra y columpian los pies.
+const SKIN = '#F3C6A2';
 const KID = (girl) => (lvl) => {
-  const shirt = girl ? '#C2507A' : '#3E7CB1';
-  const hair = girl ? '#4A2C1C' : '#3B2A1A';
-  const hairShape = girl
-    ? `<circle cx="28" cy="32" r="11" fill="${hair}"/><circle cx="92" cy="32" r="11" fill="${hair}"/>
-       <path d="M29 56 q-4 -38 31 -38 q35 0 31 38 q-6 -18 -16 -22 q-10 8 -30 6 q-10 4 -16 16z" fill="${hair}"/>
-       <path d="M30 52 q-6 20 2 34 l6 -4 q-4 -14 -2 -28z M90 52 q6 20 -2 34 l-6 -4 q4 -14 2 -28z" fill="${hair}"/>
-       <path d="M84 22 l10 -6 l2 10z M84 22 l-2 -11 l-8 8z" fill="#F2B233"/>`
-    : `<path d="M29 54 q-2 -36 31 -36 q33 0 31 36 q-6 -14 -18 -18 q-6 6 -14 4 q-10 -2 -14 -6 q-12 6 -16 20z" fill="${hair}"/>
-       <path d="M58 18 q6 -10 14 -6 q-8 2 -10 8z" fill="${hair}"/>`;
-  return `
-<svg class="m-svg" viewBox="0 0 120 132" overflow="visible" aria-hidden="true">
-  <rect class="wing wl" x="18" y="84" width="12" height="30" rx="6" fill="${shirt}"/>
-  <rect class="wing wr" x="90" y="84" width="12" height="30" rx="6" fill="${shirt}"/>
-  <path d="M30 124 V96 q0 -18 30 -18 q30 0 30 18 V124Z" fill="${shirt}"/>
-  <ellipse cx="46" cy="126" rx="10" ry="5" fill="#3B2A1A"/><ellipse cx="74" cy="126" rx="10" ry="5" fill="#3B2A1A"/>
-  <circle cx="30" cy="54" r="6" fill="#E3A982"/><circle cx="90" cy="54" r="6" fill="#E3A982"/>
-  <circle cx="60" cy="52" r="30" fill="#EDBB95"/>
-  ${hairShape}
-  <g class="eyes"><g class="blink" fill="#2A1A0E"><circle cx="49" cy="56" r="4"/><circle cx="71" cy="56" r="4"/><circle cx="50.5" cy="54.5" r="1.3" fill="#fff"/><circle cx="72.5" cy="54.5" r="1.3" fill="#fff"/></g></g>
-  <ellipse cx="42" cy="66" rx="5" ry="3" fill="#F2A0A0" opacity=".7"/><ellipse cx="78" cy="66" rx="5" ry="3" fill="#F2A0A0" opacity=".7"/>
-  <path d="M54 68 q6 5 12 0" stroke="#7A3B2A" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-  ${acc(lvl, scarf(34, 86, 80), glasses(49, 71, 56, 9), cap(60, 10))}
-</svg>`;
+  const top = girl ? '#D9628F' : '#3F82C4';
+  const topDark = girl ? '#B84673' : '#2C66A0';
+  const pants = girl ? '#6B4B8A' : '#36435F';
+  const shoe = girl ? '#F2B233' : '#E4572E';
+  const hair = girl ? '#5A3422' : '#47301F';
+  const shine = girl ? '#8A5A3E' : '#75543A';
+  const back = girl
+    ? `<circle cx="22" cy="20" r="14" fill="${hair}"/><circle cx="98" cy="20" r="14" fill="${hair}"/><path d="M13 17 q4 -8 12 -7 M107 17 q-4 -8 -12 -7" stroke="${shine}" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+       <path d="M24 46 C16 66 18 84 26 94 C34 92 40 86 40 78 L80 78 C80 86 86 92 94 94 C102 84 104 66 96 46Z" fill="${hair}"/>` : '';
+  const front = girl
+    ? `<path d="M23 52 C18 22 38 8 60 8 C82 8 102 22 97 52 C94 42 88 35 82 31 C76 37 66 39 56 38 C62 36 65 33 66 29 C54 38 34 36 23 52Z" fill="${hair}"/><path d="M38 20 q10 -7 22 -7 M72 15 q9 3 14 9" stroke="${shine}" stroke-width="3" fill="none" stroke-linecap="round"/>
+       <path d="M87 15 C79 7 76 10 77 17 C78 23 82 22 87 18 C92 22 97 23 98 17 C99 10 95 7 87 15Z" fill="#F2B233"/><circle cx="87.5" cy="16.5" r="3.2" fill="#D8931A"/>`
+    : `<path d="M22 52 C16 24 34 9 56 9 C54 5 57 1 63 1 C61 4 62 7 66 9 C88 11 103 26 98 52 C96 44 92 38 87 34 C84 38 79 39 75 38 C77 36 78 33 77 30 C70 37 60 39 50 37 C53 35 54 32 53 30 C44 36 28 38 22 52Z" fill="${hair}"/><path d="M36 22 q9 -8 21 -8 M74 17 q9 4 13 11" stroke="${shine}" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+  const leg = (x) => `<path d="M${x - 7} 108 h14 v20 h-14z" fill="${pants}"/><rect x="${x - 6}" y="126" width="12" height="4" fill="#FFFFFF"/><path d="M${x - 8} 130 h15 q5 1 5 7 h-20z" fill="${shoe}"/><path d="M${x - 8} 137 h20" stroke="#fff" stroke-width="2.4"/>`;
+  return svg(`
+  ${back}
+  <g class="wing wl"><path d="M34 80 C22 82 16 94 17 106 L28 108 C29 100 33 95 38 92Z" fill="${topDark}"/><circle cx="22" cy="109" r="6.5" fill="${SKIN}"/></g>
+  <g class="wing wr"><path d="M86 80 C98 82 104 94 103 106 L92 108 C91 100 87 95 82 92Z" fill="${topDark}"/><circle cx="98" cy="109" r="6.5" fill="${SKIN}"/></g>
+  <g class="off-bar"><path d="M38 104 h19 v12 h-19z M63 104 h19 v12 h-19z" fill="${pants}"/><path d="M34 121 q0 -8 9 -8 h13 v8z M64 121 v-8 h13 q9 0 9 8z" fill="${shoe}"/><path d="M34 120h22M64 120h22" stroke="#fff" stroke-width="2.4"/></g>
+  <path d="M60 74 C80 74 86 82 86 92 L88 111 Q60 118 32 111 L34 92 C34 82 40 74 60 74Z" fill="${top}"/>
+  ${girl ? '<path d="M46 80 q14 12 28 0 l-2 -4 h-24z" fill="#FFFFFF"/><path d="M60 95 c-4 -6 -11 -2 -8 4 q2 4 8 7 q6 -3 8 -7 c3 -6 -4 -10 -8 -4z" fill="#FBD3E0"/>'
+    : `<path d="M44 79 q16 14 32 0 l-3 -4 h-26z" fill="${topDark}"/><path d="M54 86v9M66 86v9" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><path d="M46 99 h28 l4 11 q-18 4 -36 0z" fill="${topDark}"/>`}
+  <g class="on-bar"><g class="leg l1">${leg(47)}</g><g class="leg l2">${leg(73)}</g></g>
+  <ellipse cx="23" cy="52" rx="6" ry="7.5" fill="#E5AC86"/><ellipse cx="97" cy="52" rx="6" ry="7.5" fill="#E5AC86"/>
+  <path d="M60 16 C84 16 96 32 96 50 C96 70 82 82 60 82 C38 82 24 70 24 50 C24 32 36 16 60 16Z" fill="${SKIN}"/>
+  ${front}
+  ${eyes(`${eye(45, 54, 6, 7.6, '#33211A')}${eye(75, 54, 6, 7.6, '#33211A')}`)}
+  ${girl ? '<path d="M38 50 l-4 -3 M39 47 l-3 -4 M82 50 l4 -3 M81 47 l3 -4" stroke="#33211A" stroke-width="2.2" stroke-linecap="round"/>' : ''}
+  <path d="M39 43 q6 -4 11 -1 M70 42 q5 -3 11 1" stroke="${hair}" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+  <path d="M58 62 q2 2 4 0" stroke="#D9976F" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+  ${blush(35, 85, 65)}${girl ? '' : '<path d="M33 60h.1M37 61.5h.1M83 61.5h.1M87 60h.1" stroke="#C98760" stroke-width="2.2" stroke-linecap="round"/>'}
+  <path d="M51 68 q9 10 18 0 q-9 3 -18 0z" fill="#9B3B36" stroke="#9B3B36" stroke-width="2" stroke-linejoin="round"/>
+  ${acc(lvl, scarf(36, 84, 77), glasses(45, 75, 54, 11), cap(60, -4))}`);
 };
 
-const BEAVER = (lvl) => `
-<svg class="m-svg" viewBox="0 0 130 136" overflow="visible" aria-hidden="true">
-  <g class="tail"><ellipse cx="106" cy="112" rx="13" ry="26" transform="rotate(-55 106 112)" fill="#5B3A1E"/>
-    <path d="M94 104 l20 16 M100 98 l20 16 M90 112 l18 14" stroke="#4A2F17" stroke-width="1.5"/></g>
-  <ellipse class="wing wl" cx="28" cy="90" rx="9" ry="15" fill="#7A4E2A"/>
-  <ellipse class="wing wr" cx="102" cy="90" rx="9" ry="15" fill="#7A4E2A"/>
-  <ellipse cx="65" cy="94" rx="40" ry="32" fill="#8B5A2B"/>
-  <ellipse cx="65" cy="100" rx="24" ry="22" fill="#C08A55"/>
-  <ellipse cx="48" cy="126" rx="11" ry="5" fill="#5B3A1E"/><ellipse cx="82" cy="126" rx="11" ry="5" fill="#5B3A1E"/>
-  <circle cx="40" cy="28" r="7" fill="#7A4E2A"/><circle cx="90" cy="28" r="7" fill="#7A4E2A"/>
-  <circle cx="65" cy="52" r="30" fill="#9A6533"/>
-  <ellipse cx="65" cy="65" rx="16" ry="11" fill="#C08A55"/>
-  <ellipse cx="65" cy="58" rx="6" ry="4" fill="#2A1A0E"/>
-  <rect x="59.5" y="70" width="11" height="10" rx="2" fill="#FFFDF5" stroke="#D8CFC0"/><path d="M65 70 v10" stroke="#D8CFC0"/>
-  <g class="eyes"><g class="blink" fill="#2A1A0E"><circle cx="53" cy="45" r="4.2"/><circle cx="77" cy="45" r="4.2"/><circle cx="54.5" cy="43.5" r="1.3" fill="#fff"/><circle cx="78.5" cy="43.5" r="1.3" fill="#fff"/></g></g>
-  ${acc(lvl, scarf(37, 93, 80), glasses(53, 77, 45, 9), cap(65, 8))}
-</svg>`;
+// Castor: cuelga la cola y golpea la barra con ella.
+const BEAVER_TAIL = '<path d="M0 0 C12 2 17 16 15 32 C13 44 5 48 0 48 C-5 48 -13 44 -15 32 C-17 16 -12 2 0 0Z" fill="#5F3D20"/><path d="M-11 12 L12 34 M-14 24 L6 45 M-3 4 L15 22 M11 12 L-12 34 M14 24 L-6 45 M3 4 L-15 22" stroke="#472B14" stroke-width="1.8" stroke-linecap="round"/>';
+const BEAVER = (lvl) => svg(`
+  <g class="off-bar"><g class="tail"><g transform="translate(84 112) rotate(-108)">${BEAVER_TAIL}</g></g></g>
+  <path class="wing wl" d="M32 80 C17 88 16 104 24 112 C32 111 38 102 39 91Z" fill="#7A4C26"/>
+  <path class="wing wr" d="M88 80 C103 88 104 104 96 112 C88 111 82 102 81 91Z" fill="#7A4C26"/>
+  <path d="M60 66 C90 66 97 90 93 109 C91 119 78 121 60 121 C42 121 29 119 27 109 C23 90 30 66 60 66Z" fill="#8F5C2E"/>
+  <path d="M60 80 C78 80 82 95 79 107 C77 116 70 118 60 118 C50 118 43 116 41 107 C38 95 42 80 60 80Z" fill="#D3A26C"/>
+  <path d="M52 94l3 4M60 91v5M68 94l-3 4M55 105l3 4M65 105l-3 4" stroke="#B5834E" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="29" cy="25" r="10" fill="#7A4C26"/><circle cx="91" cy="25" r="10" fill="#7A4C26"/><circle cx="30" cy="26" r="5.2" fill="#E0A183"/><circle cx="90" cy="26" r="5.2" fill="#E0A183"/>
+  <path d="M60 13 C82 13 95 27 96 46 C101 54 101 62 97 68 C90 78 76 80 60 80 C44 80 30 78 23 68 C19 62 19 54 24 46 C25 27 38 13 60 13Z" fill="#A66E3A"/>
+  <path d="M50 14 q3 -8 9 -9 q-2 4 0 6 q3 -4 8 -4 q-3 4 -1 8z" fill="#8F5C2E"/>
+  <path d="M42 22 C50 17 70 17 78 22 C70 24 50 24 42 22Z" fill="#C58B53"/>
+  <path d="M60 50 C68 44 88 48 87 61 C86 73 70 75 60 71 C50 75 34 73 33 61 C32 48 52 44 60 50Z" fill="#E0B27E"/>
+  <path d="M53 68 h14 v11 q0 3 -3 3 h-8 q-3 0 -3 -3z" fill="#FFFDF5" stroke="#CDBFA8" stroke-width="1.4"/><path d="M60 69v12" stroke="#CDBFA8" stroke-width="1.6"/>
+  <path d="M60 60 v6 M60 66 q-7 6 -13 1 M60 66 q7 6 13 1" stroke="#4A2C14" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <path d="M60 47 C68 47 71 50 70 54 C69 59 64 61 60 61 C56 61 51 59 50 54 C49 50 52 47 60 47Z" fill="#3A2212"/><path d="M55 50.5 q4 -2 8 -1" stroke="#8B6A52" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+  <path d="M41 60h.1M45 64h.1M79 60h.1M75 64h.1" stroke="#A6743F" stroke-width="2.6" stroke-linecap="round"/>
+  ${eyes(`${eye(42, 41, 6, 7.4, '#2A1A0E')}${eye(78, 41, 6, 7.4, '#2A1A0E')}`)}
+  <path d="M35 30 q6 -4 11 -1 M74 29 q5 -3 11 1" stroke="#7A4C26" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+  ${blush(30, 90, 56)}
+  <g class="off-bar"><path d="M33 121 q0 -8 10 -8 t10 8z M67 121 q0 -8 10 -8 t10 8z" fill="#5F3D20"/><path d="M39 121v-3M46 121v-3M74 121v-3M81 121v-3" stroke="#3A2212" stroke-width="1.8" stroke-linecap="round"/></g>
+  <g class="on-bar"><g class="slap" transform="translate(60 106)">${BEAVER_TAIL}</g><path d="M28 118 q0 -9 9 -9 t10 9 v3 h-19z M73 118 q0 -9 10 -9 t9 9 v3 h-19z" fill="#5F3D20"/></g>
+  ${acc(lvl, scarf(33, 87, 78), glasses(42, 78, 41, 11), cap(60, -4))}`);
 
-// Tiene dos colas: una sentada y otra que cuelga cuando va sobre la barra de avance.
+// Gato: tiene dos colas: una sentada y otra que cuelga cuando va sobre la barra de avance.
 const CAT = (lvl) => `
 <svg class="m-svg" viewBox="0 0 120 124" overflow="visible" aria-hidden="true">
-  <path class="cat-tail tail-sit" d="M86 112 q30 2 26 -24 q-2 -12 -12 -10" fill="none" stroke="#D5D6DC" stroke-width="10" stroke-linecap="round"/>
-  <path class="cat-tail tail-hang" d="M84 114 q20 6 16 26 q-4 16 -16 8" fill="none" stroke="#D5D6DC" stroke-width="10" stroke-linecap="round"/>
+  <path class="cat-tail off-bar" d="M86 112 q30 2 26 -24 q-2 -12 -12 -10" fill="none" stroke="#D5D6DC" stroke-width="10" stroke-linecap="round"/>
+  <path class="cat-tail on-bar" d="M84 114 q20 6 16 26 q-4 16 -16 8" fill="none" stroke="#D5D6DC" stroke-width="10" stroke-linecap="round"/>
   <path class="wing wl" d="M36 78 q-14 14 -6 32 q10 -2 14 -16z" fill="#D5D6DC"/>
   <path class="wing wr" d="M84 78 q14 14 6 32 q-10 -2 -14 -16z" fill="#D5D6DC"/>
   <path d="M60 64 C92 64 96 100 92 120 H28 C24 100 28 64 60 64Z" fill="#EDEDF1"/>

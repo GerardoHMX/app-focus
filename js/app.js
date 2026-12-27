@@ -9,7 +9,7 @@ import {
 import { summary, UNITS } from './stats.js';
 import { NAME_MAX, activeProjects, projectOf, saveProject, removeProject, goalProgress } from './projects.js';
 import { CLOCK_COLORS, clockSVG, clockTheme, validColor } from './clock.js';
-import { FACES, DIGITS, timeHTML, setTime, timeInside, faceHTML, updateFace, applyLook } from './faces.js';
+import { FACES, DIGITS, timeHTML, setTime, timeInside, faceHTML, faceThumb, digitsThumb, updateFace, applyLook } from './faces.js';
 import { t, setLang, lang, LANGS } from './i18n.js';
 import * as audio from './audio.js';
 import * as sync from './sync.js';
@@ -69,7 +69,7 @@ const I = {
   copy: ic('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 012-2h10"/>'),
   mail: ic('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>'),
   chat: ic('<path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z"/>'),
-  eye: ic('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+  brush: ic('<path d="M14 4l6 6-9 9H5v-6z"/><path d="M12 6l6 6"/>'),
   globe: ic('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>'),
   folder: ic('<path d="M3 6a2 2 0 012-2h4l2 3h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>'),
   shuffle: ic('<path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>')
@@ -100,7 +100,7 @@ const stageHTML = (cls, left = 1) => (noPet()
   : `${sceneSVG(S.mascot)}<div class="stage-art">${mascotHTML(cls)}</div>`);
 
 const mascotHTML = (cls = 'idle', prop = '') =>
-  `<div class="hopper ${hopNext ? 'hop' : ''}"><div class="mascot ${cls}">${mascotSVG(S.mascot, lvlNow())}</div></div>${prop ? `<div class="prop">${prop}</div>` : ''}`;
+  `<div class="hopper ${hopNext ? 'hop' : ''}"><div class="mascot ${cls}" data-pet="${S.mascot}">${mascotSVG(S.mascot, lvlNow())}</div></div>${prop ? `<div class="prop">${prop}</div>` : ''}`;
 
 function greeting() {
   const h = new Date().getHours();
@@ -228,6 +228,11 @@ function petPicker() {
 const alarmPicker = () => `<div class="chips three">${Object.entries(audio.ALARMS).map(([id, n]) => `
   <button class="chip ${S.alarm === id ? 'sel' : ''}" aria-pressed="${S.alarm === id}" data-a="alarm" data-v="${id}">${t(n)}</button>`).join('')}</div>`;
 
+// Acceso al estilo del reloj, con el que se usa ahora.
+const styleRow = () => `<button class="summary style-row" data-a="go" data-v="vista">
+  ${faceThumb(faceNow())}<span><strong>${t('Estilo del reloj')}</strong><small>${t(FACES[faceNow()])} · ${t(DIGITS[digitsNow()])}</small></span>
+  <span class="link-like">${t('Cambiar')}</span></button>`;
+
 function startBtn() {
   const min = S.mode === 'libre' ? S.freeMin : planMin(makePlan('sesion'));
   return `<button class="btn primary big start" data-a="start">${I.play}<span>${t('Empezar')} · ${fmtDur(min)}</span></button>`;
@@ -314,6 +319,7 @@ const SCREENS = {
       <section class="stage">
         ${noPet() ? '' : `<p class="bubble">${t(idleMsg)}</p>`}
         ${stageHTML('idle')}
+        <button class="style-btn" data-a="go" data-v="vista" aria-label="${t('Estilo del reloj')}">${faceThumb(faceNow())}<span>${t('Estilo')}</span></button>
       </section>
       <nav class="dock" aria-label="${t('Opciones')}">
         <button data-a="go" data-v="mascota">${I.pet}<span>${t('Mascota')}</span></button>
@@ -370,7 +376,7 @@ const SCREENS = {
       <p class="muted center-text">${nextTxt}</p>
       <div class="run-tools">
         <button class="chip" data-a="go" data-v="sonido">${I.sound}<span>${t(NOISES[S.noise])}</span></button>
-        <button class="chip" data-a="go" data-v="vista">${I.eye}<span>${t('Vista')}</span></button>
+        <button class="chip accent" data-a="go" data-v="vista">${I.brush}<span>${t('Estilo')}</span></button>
         ${isBreak ? `<button class="chip" data-a="other-act">${I.shuffle}<span>${t('Otra actividad')}</span></button>` : ''}
         ${isBreak && !R.waiting ? `<button class="chip" data-a="skip">${t('Saltar pausa')}</button>` : ''}
       </div>
@@ -464,7 +470,7 @@ const SCREENS = {
     <div class="sub picker duo">
       <section class="stage">${stageHTML('idle', 0.75)}</section>
       <div class="col-b">${petPicker()}
-      <button class="btn link" data-a="go" data-v="vista">${I.eye}<span>${t('Reloj y avance')}</span></button>
+      ${styleRow()}
       <div class="sticky-cta">${startBtn()}</div></div>
     </div>`,
 
@@ -649,17 +655,17 @@ const SCREENS = {
     const ph = phase();
     const left = ph ? remainingMs() / (ph.min * 60000) : 0.4;
     const ms = ph ? remainingMs() : 468000;
-    const pick = (opts, cur, a) => Object.entries(opts).map(([id, n]) =>
-      `<button class="chip ${cur === id ? 'sel' : ''}" aria-pressed="${cur === id}" data-a="${a}" data-v="${id}">${t(n)}</button>`).join('');
+    const pick = (opts, cur, a, thumb) => Object.entries(opts).map(([id, n]) =>
+      `<button class="look ${cur === id ? 'sel' : ''}" aria-pressed="${cur === id}" data-a="${a}" data-v="${id}">${thumb(id)}<span>${t(n)}</span></button>`).join('');
     return `
-    ${bar(t('Reloj y avance'))}
+    ${bar(t('Estilo del reloj'))}
     <div class="sub picker duo vista">
       <div class="col-a preview">${face(left, ms, 'focus')}${timeInFace() ? '' : timeHTML(digitsNow(), fmt(ms))}</div>
       <div class="col-b">
       <p class="label">${t('Avance')}</p>
-      <div class="chips four">${pick(FACES, faceNow(), 'face')}</div>
+      <div class="chips four">${pick(FACES, faceNow(), 'face', faceThumb)}</div>
       <p class="label">${t('Números')}</p>
-      <div class="chips three">${pick(DIGITS, digitsNow(), 'digits')}</div>
+      <div class="chips three">${pick(DIGITS, digitsNow(), 'digits', digitsThumb)}</div>
       ${noPet() ? `<p class="label">${t('Color de fondo')}</p>${swatches()}` : ''}
       <button class="btn primary big" data-a="back">${t('Listo')}</button>
       </div>
@@ -676,8 +682,8 @@ const SCREENS = {
   ajustes: () => `
     ${bar(t('Ajustes'))}
     <div class="sub list">
+      ${styleRow()}
       ${linkRow('perfil', I.user, t('Tu nombre'), esc(S.name || t('Sin nombre')))}
-      ${linkRow('vista', I.eye, t('Reloj y avance'), `${t(FACES[faceNow()])} · ${t(DIGITS[digitsNow()])}`)}
       ${linkRow('idioma', I.globe, t('Idioma'), LANGS[lang()])}
       ${linkRow('tiempo', I.timer, t('Cuenta regresiva y alarmas'), `${countLabel()} · ${warnsLabel()}`)}
       ${linkRow('meta', I.stats, t('Meta diaria'), S.goal ? fmtDur(S.goal) : t('Sin meta'))}

@@ -386,11 +386,49 @@ button.stat { cursor: pointer; justify-content: flex-start; }
 .dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; background: var(--bg); }
 
 /* ---------- Vistas del reloj y del avance ---------- */
+.thumb { width: 64px; height: 44px; flex: none; }
+.style-btn {
+  position: absolute !important; right: 12px; bottom: 12px; min-height: 48px; padding: 4px 14px 4px 6px;
+  display: flex; align-items: center; gap: 4px; border-radius: 14px; border: 2px solid var(--accent);
+  background: var(--bg); font-weight: 700; font-size: 14px;
+}
+.style-btn .thumb { width: 44px; height: 32px; }
+@media (orientation: portrait) { .home .stage-art { transform: translateX(-30px); } } /* deja sitio al botón */
+.style-row { width: 100%; border: 2px solid var(--accent); justify-content: flex-start; }
+.style-row > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; }
+.chip.accent { border-color: var(--accent); color: var(--accent); }
+.look {
+  min-width: 0; min-height: 84px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 4px;
+  border-radius: 16px; border: 1px solid var(--line); background: var(--card); font-weight: 700; font-size: 13px;
+}
+.look .thumb { width: 100%; }
+.look.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.time.thumb-time { font-size: 28px; height: 44px; display: flex; align-items: center; color: var(--accent); }
+.time.thumb-time svg { height: 22px; }
 .eyes { transition: transform .12s ease-out; }
-.tail-hang { display: none; }
-.rider .tail-hang { display: block; } .rider .tail-sit { display: none; }
+.on-bar { display: none; }
+.rider .on-bar { display: inline; } .rider .off-bar { display: none; }
 .cat-tail { animation: tail 2.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 0 0; }
-.tail-sit { transform-origin: 0 100%; }
+.cat-tail.off-bar { transform-origin: 0 100%; }
+
+/* Cada mascota avanza a su manera sobre la barra */
+.leg { transform-box: fill-box; transform-origin: 50% 0; animation: swing 1.8s ease-in-out infinite; }
+.leg.l2 { animation-delay: -.9s; }
+.wheel { transform-box: fill-box; transform-origin: center; animation: spin 2.4s linear infinite; }
+.rider .slap { animation: tap 1.6s ease-in-out infinite; }
+.wave { animation: drift 2.4s ease-in-out infinite; } .wave.w2 { animation-direction: reverse; animation-duration: 3s; }
+.fluke { transform-box: fill-box; transform-origin: 70% 100%; animation: tail 2.2s ease-in-out infinite; }
+.yuzu { transform-box: fill-box; transform-origin: 50% 100%; animation: sway 3s ease-in-out infinite; }
+.rider .spout { animation: spout 3.2s ease-out infinite; }
+.rider .mascot:not(.act)[data-pet="buho"] .wl { animation: flapSoftL 2.8s ease-in-out infinite; }
+.rider .mascot:not(.act)[data-pet="buho"] .wr { animation: flapSoftR 2.8s ease-in-out infinite; }
+.rider .mascot:not(.act)[data-pet="ballena"] .m-svg { animation: bob 2.6s ease-in-out infinite; }
+@keyframes swing { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(14deg); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes tap { 0%, 55%, 100% { transform: translate(60px, 106px) scaleY(1); } 70% { transform: translate(60px, 106px) scaleY(.72); } 80% { transform: translate(60px, 106px) scaleY(1.04); } }
+@keyframes drift { 0%, 100% { transform: translate(-4px, 1px); } 50% { transform: translate(4px, -1px); } }
+@keyframes flapSoftL { 0%, 60%, 100% { transform: rotate(0); } 70%, 90% { transform: rotate(38deg); } 80% { transform: rotate(8deg); } }
+@keyframes flapSoftR { 0%, 60%, 100% { transform: rotate(0); } 70%, 90% { transform: rotate(-38deg); } 80% { transform: rotate(-8deg); } }
 @keyframes tail { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(9deg); } }
 
 .time svg { display: block; height: .82em; margin: 0 auto; max-width: 100%; }
@@ -414,7 +452,9 @@ button.stat { cursor: pointer; justify-content: flex-start; }
 .is-break .fill, .is-break .blocks .on { background: var(--calm); }
 .rider { position: absolute; bottom: 17px; z-index: 1; transform: translateX(-50%); transition: left .25s linear; display: flex; align-items: flex-end; }
 .rider .mascot, .rider .m-svg { width: 104px; height: 104px; max-height: 104px; }
-.rider .prop { position: absolute; left: 86%; bottom: 6px; padding: 0; }
+.rider .prop { position: absolute; left: 96%; bottom: 6px; padding: 0; }
+.rider.late .prop { left: auto; right: 96%; }
+.rider .hopper:has(.focus) + .prop { display: none; }
 .rider .prop svg { width: 40px; height: 46px; }
 
 .pix-row { display: flex; align-items: flex-end; justify-content: space-between; min-height: 48px; color: var(--muted); }
