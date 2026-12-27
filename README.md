@@ -30,6 +30,11 @@ trae su escenario, sus colores y su música:
 | Niña | Biblioteca (rosa) | Lofi para estudiar |
 | Castor | Río del bosque | Piano tranquilo |
 
+También puedes elegir **Solo reloj**: sin mascota, con un reloj que se va
+vaciando y el color de fondo que quieras.
+
+La app funciona en **vertical y horizontal**.
+
 ### 2. Elige cuánto tiempo
 
 - **Tiempo definido:** 10, 15, 30, 45 o 60 minutos, u **Otro** para elegir
@@ -75,8 +80,11 @@ La mascota celebra y puedes **elegir otro tiempo**, **repetir** el mismo o
 - Tu mascota **sube de nivel** con los minutos que te enfocas y gana
   accesorios: bufanda (nivel 3), lentes (nivel 6) y birrete de graduación
   (nivel 10).
-- Puedes ver tus minutos de hoy y de los últimos 7 días, y tu **racha** de días
-  seguidos.
+- Puedes ver tu enfoque por **día, semana, mes o año**, los bloques completados
+  y tu **racha** de días seguidos. También tus mejores horas y un mapa del año.
+- Si le pones **nombre a la actividad** (opcional), ves en qué invertiste tu
+  tiempo.
+- Puedes ponerte una **meta diaria** (opcional).
 
 ### Ajustes
 
@@ -85,6 +93,7 @@ limpia:
 
 - Tu nombre.
 - Cuenta regresiva y alarmas antes de terminar.
+- Meta diaria.
 - Avisos: notificaciones, vibración (Android), continuar solo al siguiente
   bloque y mantener la pantalla encendida.
 - Segundo plano.
@@ -177,6 +186,8 @@ js/app.js             pantallas y lógica del temporizador
 js/audio.js           campana, alarma y audio en segundo plano
 js/music.js           música generada en el dispositivo
 js/mascots.js         mascotas, escenarios, accesorios y pausas activas
+js/stats.js           resumen por día, semana, mes y año
+js/clock.js           vista Solo reloj y sus colores
 js/plans.js           métodos de estudio y armado de sesiones
 js/store.js           guardado local, estadísticas y niveles
 js/sync.js            sincronización con Google (Firebase)

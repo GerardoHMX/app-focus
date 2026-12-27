@@ -1,11 +1,13 @@
 import {
-  load, save, loadRun, saveRun, wipe, addFocus, totalFocus, streak, lastDays,
-  levelInfo, merge, toRemote
+  load, save, loadRun, saveRun, wipe, addFocus, totalFocus, streak,
+  levelInfo, merge, toRemote, dayKey
 } from './store.js';
 import { METHODS, methodOf, buildPlan, planSummary, fmtDur } from './plans.js';
 import {
   MASCOTS, NOISES, UNLOCKS, PROPS, ACTIVITIES, mascotSVG, sceneSVG, nextActivity, FOCUS_MSGS, IDLE_MSGS
 } from './mascots.js';
+import { summary, UNITS } from './stats.js';
+import { CLOCK_COLORS, clockSVG, clockTheme, piePath, validColor } from './clock.js';
 import * as audio from './audio.js';
 import * as sync from './sync.js';
 
@@ -17,6 +19,8 @@ let lastRun = null;
 let stack = [];
 let screen = 'home';
 let hopNext = false;
+let view = { unit: 'semana', off: 0, all: false }; // periodo visible en Progreso
+let goalHit = false; // se cumplió la meta diaria en esta sesión
 let deferredInstall = null;
 let wakeLock = null;
 let confirmReset = false;
@@ -65,6 +69,14 @@ const I = {
 
 // ---------- Utilidades ----------
 const lvlNow = () => levelInfo(totalFocus(S)).lvl;
+const noPet = () => S.mascot === 'ninguna';
+const cssVars = (o) => Object.entries(o).map(([k, v]) => `${k}:${v}`).join(';');
+
+// Mascota con su escenario, o solo el reloj.
+const stageHTML = (cls, left = 1) => (noPet()
+  ? `<div class="stage-art clock-art">${clockSVG(left)}</div>`
+  : `${sceneSVG(S.mascot)}<div class="stage-art">${mascotHTML(cls)}</div>`);
+
 const mascotHTML = (cls = 'idle', prop = '') =>
   `<div class="hopper ${hopNext ? 'hop' : ''}"><div class="mascot ${cls}">${mascotSVG(S.mascot, lvlNow())}</div></div>${prop ? `<div class="prop">${prop}</div>` : ''}`;
 
@@ -117,7 +129,8 @@ function phaseTitle() {
 function applyTheme() {
   const m = MASCOTS[S.mascot] || MASCOTS.buho;
   document.body.dataset.theme = m.theme;
-  document.querySelector('meta[name="theme-color"]').content = m.themeColor;
+  document.body.style.cssText = noPet() ? cssVars(clockTheme(S.clockBg)) : '';
+  document.querySelector('meta[name="theme-color"]').content = noPet() ? validColor(S.clockBg) : m.themeColor;
   audio.configure({ noise: S.noise, vol: S.volume / 100 });
 }
 
@@ -154,17 +167,25 @@ const linkRow = (to, icon, label, hint = '') =>
 
 function petCards() {
   return Object.entries(MASCOTS).map(([id, m]) => `
-    <button class="pet ${S.mascot === id ? 'sel' : ''}" data-theme="${m.theme}" data-a="pet" data-v="${id}" aria-pressed="${S.mascot === id}">
-      <span class="pet-art">${mascotSVG(id, lvlNow())}</span>
+    <button class="pet ${S.mascot === id ? 'sel' : ''}" data-theme="${m.theme}" ${id === 'ninguna' ? `style="${cssVars(clockTheme(S.clockBg))}"` : ''} data-a="pet" data-v="${id}" aria-pressed="${S.mascot === id}">
+      <span class="pet-art">${id === 'ninguna' ? clockSVG(0.75) : mascotSVG(id, lvlNow())}</span>
       <strong>${m.name}</strong>
     </button>`).join('');
+}
+
+function swatches() {
+  const own = !CLOCK_COLORS.some(([c]) => c === S.clockBg);
+  return `<div class="swatches" role="group" aria-label="Color de fondo">${CLOCK_COLORS.map(([c, n]) => `
+      <button class="swatch ${S.clockBg === c ? 'sel' : ''}" style="background:${c}" data-a="clock-color" data-v="${c}" aria-label="${n}" aria-pressed="${S.clockBg === c}"></button>`).join('')}
+      <label class="swatch any ${own ? 'sel' : ''}" title="Otro color"><input type="color" data-f="clock" value="${validColor(S.clockBg)}" aria-label="Elegir otro color"></label>
+    </div>`;
 }
 
 // Todas las mascotas a la vista; el ambiente y la música solo de la elegida.
 function petPicker() {
   const m = MASCOTS[S.mascot] || MASCOTS.buho;
   return `<div class="pets">${petCards()}</div>
-    <p class="muted center-text">${m.themeName} · ${NOISES[m.noise]}</p>`;
+    ${noPet() ? swatches() : `<p class="muted center-text">${m.themeName} · ${NOISES[m.noise]}</p>`}`;
 }
 
 function startBtn() {
@@ -195,15 +216,18 @@ async function copyText(text) {
 
 const SCREENS = {
   onboard: () => `
-    <div class="screen center">
-      <div class="stage small">${mascotHTML('idle')}</div>
+    <div class="screen center duo">
+      <div class="col-a">
+      <div class="stage small">${noPet() ? clockSVG(0.75) : mascotHTML('idle')}</div>
       <h1 class="title" tabindex="-1">Te damos la bienvenida a Búho Focus</h1>
       <p class="muted">Tu compañero para estudiar con pausas sanas.</p>
       <label class="field"><span>¿Cómo te llamas? <small id="cnt">${S.name.length}/12</small></span>
         <input data-f="name" maxlength="12" value="${esc(S.name)}" placeholder="Tu nombre" autocomplete="given-name"></label>
-      <p class="label">Elige tu mascota</p>
+      </div><div class="col-b">
+      <p class="label">Elige tu mascota o solo el reloj</p>
       ${petPicker()}
       <div class="sticky-cta"><button class="btn primary big" data-a="finish-onboard">Comenzar</button></div>
+      </div>
     </div>`,
 
   home: () => {
@@ -216,11 +240,12 @@ const SCREENS = {
     const sum = planSummary(plan);
     const m = methodOf(S);
     return `
-    <div class="screen">
+    <div class="screen home">
       <header class="top">
         <div><p class="muted">${greeting()},</p><h1 tabindex="-1">${esc(S.name || 'amigo')}</h1></div>
         <button class="lvl" data-a="go" data-v="progreso" aria-label="Nivel ${lv.lvl}, ver progreso">Nv ${lv.lvl}</button>
       </header>
+      <div class="controls">
       <div class="seg" role="group" aria-label="Modo">
         <button data-a="mode" data-v="libre" aria-pressed="${S.mode === 'libre'}">Tiempo definido</button>
         <button data-a="mode" data-v="sesion" aria-pressed="${S.mode === 'sesion'}">Sesión de estudio</button>
@@ -234,12 +259,14 @@ const SCREENS = {
           <small>${sum.blocks} bloques de ${m.focus} min · pausas de ${m.short} y ${m.long} min</small></span>
           <span class="link-like">Cambiar</span>
         </button>`}
+      <input class="task-input" data-f="task" maxlength="40" list="recent-tasks" value="${esc(S.task)}" placeholder="Nombre de la actividad (opcional)" aria-label="Nombre de la actividad, opcional" autocomplete="off" enterkeyhint="done">
+      <datalist id="recent-tasks">${recentTasks().map((t) => `<option value="${esc(t)}"></option>`).join('')}</datalist>
       ${startBtn()}
       <button class="btn link timer-link" data-a="go" data-v="tiempo">${I.timer}<span>${countLabel()} · ${warnsLabel()}</span></button>
+      </div>
       <section class="stage">
-        ${sceneSVG(S.mascot)}
-        <p class="bubble">${idleMsg}</p>
-        <div class="stage-art">${mascotHTML('idle')}</div>
+        ${noPet() ? '' : `<p class="bubble">${idleMsg}</p>`}
+        ${stageHTML('idle')}
       </section>
       <nav class="dock" aria-label="Opciones">
         <button data-a="go" data-v="mascota">${I.pet}<span>Mascota</span></button>
@@ -253,13 +280,15 @@ const SCREENS = {
   },
 
   count: () => `
-    <div class="screen center">
-      <section class="stage">${sceneSVG(S.mascot)}<div class="stage-art">${mascotHTML('idle')}</div></section>
+    <div class="screen center duo">
+      <section class="stage">${stageHTML('idle')}</section>
+      <div class="col-b">
       <h1 class="title" tabindex="-1">Prepárate, ${esc(S.name || 'amigo')}</h1>
       <p class="time count" id="count" role="timer">${countLeft()}</p>
       <p class="muted">Tu sesión de ${fmtDur(planMin(C.plan))} está por comenzar.</p>
       <button class="btn primary big" data-a="count-now">Empezar ya</button>
       <button class="btn" data-a="count-cancel">Cancelar</button>
+      </div>
     </div>`,
 
   run: () => {
@@ -269,7 +298,10 @@ const SCREENS = {
     const act = isBreak ? (R.act || 'agua') : null;
     const cls = R.waiting ? 'idle' : isBreak ? `act act-${act}` : (R.paused ? 'idle' : 'focus');
     const prop = isBreak ? PROPS[act] : (R.paused || R.waiting ? '' : PROPS.libro);
-    const msg = R.waiting
+    const msg = noPet()
+      ? (R.waiting ? (isBreak ? `Hora de la pausa: ${ACTIVITIES[act].label.toLowerCase()}.` : 'Pausa terminada.')
+        : R.paused ? 'En pausa' : notice ? notice.text : isBreak ? ACTIVITIES[act].label : '')
+      : R.waiting
       ? (isBreak ? `¡Hora de la pausa! Voy a: ${ACTIVITIES[act].label.toLowerCase()}.` : '¡Pausa terminada! ¿Seguimos?')
       : R.paused ? 'En pausa. Aquí te espero.'
       : notice ? notice.text
@@ -281,22 +313,24 @@ const SCREENS = {
     return `
     <div class="screen run ${isBreak ? 'is-break' : ''}">
       <header class="top">
-        <p class="phase">${phaseTitle()}</p>
+        <p class="phase">${phaseTitle()}${!isBreak && R.task ? ` · ${esc(R.task)}` : ''}</p>
         <button class="icon-btn" data-a="minimal" aria-label="Modo mínimo">${I.minimal}</button>
       </header>
-      <section class="stage ring-stage">
+      ${noPet() ? `<section class="stage ring-stage">${clockSVG(remainingMs() / (ph.min * 60000))}</section>` : `<section class="stage ring-stage">
         <svg class="ring" viewBox="0 0 260 260" aria-hidden="true">
           <circle cx="130" cy="130" r="118" class="track"/>
           <circle id="ring" cx="130" cy="130" r="118" class="prog" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C}" transform="rotate(-90 130 130)"/>
         </svg>
         <div class="scene-round">${sceneSVG(S.mascot)}</div>
         <div class="stage-art">${mascotHTML(cls, prop)}</div>
-      </section>
-      <p class="bubble">${msg}</p>
+      </section>`}
+      <div class="panel">
+      ${msg ? `<p class="bubble">${msg}</p>` : ''}
       <p class="time" id="time" role="timer">${fmt(remainingMs())}</p>
       <p class="muted center-text">${nextTxt}</p>
       <div class="run-tools">
         <button class="chip" data-a="go" data-v="sonido">${I.sound}<span>${NOISES[S.noise]}</span></button>
+        ${noPet() ? `<button class="chip" data-a="go" data-v="color"><span class="dot" aria-hidden="true"></span><span>Color</span></button>` : ''}
         ${isBreak ? `<button class="chip" data-a="other-act">${I.shuffle}<span>Otra actividad</span></button>` : ''}
         ${isBreak && !R.waiting ? `<button class="chip" data-a="skip">Saltar pausa</button>` : ''}
       </div>
@@ -305,6 +339,7 @@ const SCREENS = {
         <button class="btn" data-a="end">Terminar</button>
       </div>
       <button class="btn link" data-a="restart">${I.refresh}<span>Volver a empezar desde el inicio</span></button>
+      </div>
     </div>`;
   },
 
@@ -322,13 +357,16 @@ const SCREENS = {
       ? `Completaste ${fmtDur(sum.focusMin)} de enfoque.`
       : `¡Terminaste tu sesión! ${fmtDur(sum.focusMin)} de enfoque en ${sum.blocks} bloques.`;
     return `
-    <div class="screen center alarm">
-      <section class="stage">${sceneSVG(S.mascot)}<div class="stage-art">${mascotHTML('jump', '')}</div></section>
+    <div class="screen center alarm duo">
+      <section class="stage">${stageHTML('jump', 0)}</section>
+      <div class="col-b">
       <h1 class="title" tabindex="-1">¡Tiempo, ${esc(S.name || 'amigo')}!</h1>
       <p class="muted">${txt}</p>
+      ${goalHit ? `<p class="bubble">¡Cumpliste tu meta de hoy: ${fmtDur(S.goal)}!</p>` : ''}
       <button class="btn primary big" data-a="choose-again">Elegir otro tiempo</button>
       <button class="btn" data-a="repeat">${lr.kind === 'libre' ? `Repetir ${lr.plan[0].min} min` : 'Repetir la sesión'}</button>
       <button class="btn link" data-a="choose-again">Terminar</button>
+      </div>
     </div>`;
   },
 
@@ -379,11 +417,11 @@ const SCREENS = {
   },
 
   mascota: () => `
-    ${bar('Mascota y tema')}
-    <div class="sub picker">
-      <section class="stage">${sceneSVG(S.mascot)}<div class="stage-art">${mascotHTML('idle')}</div></section>
-      ${petPicker()}
-      <div class="sticky-cta">${startBtn()}</div>
+    ${bar('Mascota o reloj')}
+    <div class="sub picker duo">
+      <section class="stage">${stageHTML('idle', 0.75)}</section>
+      <div class="col-b">${petPicker()}
+      <div class="sticky-cta">${startBtn()}</div></div>
     </div>`,
 
   sesion: () => {
@@ -440,40 +478,103 @@ const SCREENS = {
     </div>`,
 
   progreso: () => {
-    const total = totalFocus(S);
-    const lv = levelInfo(total);
-    const days = lastDays(S, 7);
-    const today = days[6].min;
-    const week = days.reduce((a, d) => a + d.min, 0);
-    const max = Math.max(60, ...days.map((d) => d.min));
-    const L = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
-    const nextU = UNLOCKS.find((u) => u.lvl > lv.lvl);
+    const lv = levelInfo(totalFocus(S));
+    const d = summary(S, view.unit, view.off);
+    const showGoal = S.goal && (view.unit === 'semana' || view.unit === 'mes');
+    const max = Math.max(view.unit === 'dia' ? 30 : 60, showGoal ? S.goal : 0, ...d.bars.map((b) => b.min));
+    const nextU = noPet() ? null : UNLOCKS.find((u) => u.lvl > lv.lvl);
+    const goalTile = !S.goal
+      ? '<strong>Elegir</strong><small>Meta diaria</small>'
+      : view.unit === 'dia'
+        ? `<strong>${Math.min(100, Math.floor((d.min / S.goal) * 100))}%${d.min >= S.goal ? ' ✓' : ''}</strong><small>de ${fmtDur(S.goal)}</small>`
+        : `<strong>${d.goals} ${d.goals === 1 ? 'día' : 'días'}</strong><small>con meta cumplida</small>`;
+    const tasks = view.all ? d.tasks : d.tasks.slice(0, 4);
     return `
     ${bar('Progreso')}
-    <div class="sub">
-      <div class="card level">
-        <div class="mini-pet">${mascotSVG(S.mascot, lv.lvl)}</div>
-        <div><strong>${MASCOTS[S.mascot].name} · Nivel ${lv.lvl}</strong>
-          <div class="xp" role="progressbar" aria-valuenow="${Math.round(lv.pct * 100)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${Math.round(lv.pct * 100)}%"></span></div>
-          <small class="muted">${fmtDur(total)} de enfoque en total · faltan ${fmtDur(lv.next - total)} para el nivel ${lv.lvl + 1}${nextU ? ` · nivel ${nextU.lvl}: ${nextU.name}` : ''}</small></div>
+    <div class="sub stats-view duo">
+      <div class="col-a">
+      <div class="seg four" role="group" aria-label="Periodo">${Object.entries(UNITS).map(([id, n]) => `
+        <button data-a="unit" data-v="${id}" aria-pressed="${view.unit === id}">${n}</button>`).join('')}</div>
+      <div class="period">
+        <button class="icon-btn" data-a="period" data-v="-1" aria-label="Periodo anterior">${I.back}</button>
+        <strong>${d.title}</strong>
+        <button class="icon-btn" data-a="period" data-v="1" aria-label="Periodo siguiente" ${view.off >= 0 ? 'disabled' : ''}>${I.next}</button>
       </div>
       <div class="stats">
-        <div class="card stat"><strong>${fmtDur(today)}</strong><small>Hoy</small></div>
-        <div class="card stat"><strong>${fmtDur(week)}</strong><small>Últimos 7 días</small></div>
-        <div class="card stat"><strong>${streak(S)} ${streak(S) === 1 ? 'día' : 'días'}</strong><small>Racha</small></div>
+        <div class="card stat"><strong>${fmtDur(d.min)}</strong><small>Enfoque</small></div>
+        <div class="card stat"><strong>${d.blocks ?? '—'}</strong><small>${d.blocks === 1 ? 'Bloque' : 'Bloques'}</small></div>
+        <button class="card stat" data-a="go" data-v="meta">${goalTile}</button>
       </div>
       <div class="card">
-        <strong>Minutos de enfoque por día</strong>
-        <div class="chart">${days.map((d) => `<div class="col"><span class="val">${Math.round(d.min) || ''}</span><span class="b" style="height:${(d.min / max) * 100}%"></span><span class="d">${L[d.day]}</span></div>`).join('')}</div>
+        <strong>Tiempo de enfoque</strong>
+        <small class="muted" id="readout">${d.noHours ? 'De este día solo se guardó el total, sin horas.' : 'Toca una barra para ver el detalle.'}</small>
+        <div class="chart" style="--n:${d.bars.length}">
+          ${showGoal ? `<span class="goal-line" style="--h:${S.goal / max}"><small>Meta</small></span>` : ''}
+          ${d.bars.map((b) => `<button class="col ${b.now ? 'now' : ''}" data-a="bar" aria-label="${b.name}: ${fmtDur(b.min)}">
+            <span class="plot"><span class="b" style="height:${(b.min / max) * 100}%"></span></span><span class="d">${b.label}</span></button>`).join('')}
+        </div>
+      </div>
+      ${d.heat ? `<div class="card">
+        <strong>Tu año, día por día</strong>
+        <small class="muted" id="heat-out">Toca un día para ver el detalle.</small>
+        <div class="heat" aria-hidden="true">${'<i></i>'.repeat(d.heat.skip)}${d.heat.cells.map((c) => `<span class="h${c.lvl}" data-a="heat" data-v="${c.name}: ${fmtDur(c.min)}"></span>`).join('')}</div>
+        <div class="heat-key" aria-hidden="true">Menos${[0, 1, 2, 3, 4].map((n) => `<span class="h${n}"></span>`).join('')}Más</div>
+      </div>` : ''}
+      </div><div class="col-b">
+      ${d.best && view.unit !== 'dia' ? `<div class="card">
+        <strong>Tus mejores horas: ${d.best}</strong>
+        <div class="chart short" style="--n:24">${d.hours.map((m, h) => `<button class="col ${m > 0 && m === Math.max(...d.hours) ? 'now' : ''}" data-a="bar" data-out="hours-out" aria-label="De ${h} a ${h + 1} h: ${fmtDur(m)}">
+          <span class="plot"><span class="b" style="height:${(m / Math.max(...d.hours)) * 100}%"></span></span><span class="d">${h % 6 === 0 ? h : ''}</span></button>`).join('')}</div>
+        <small class="muted" id="hours-out">Horas del día (0 a 24)</small>
+      </div>` : ''}
+      <div class="card">
+        <strong>En qué invertiste tu tiempo</strong>
+        ${tasks.length ? tasks.map((t) => `<div class="task-row">
+          <span><strong>${t.name ? esc(t.name) : 'Sin nombre'}</strong><small class="muted">${t.blocks} ${t.blocks === 1 ? 'bloque' : 'bloques'} · ${t.when}</small></span>
+          <strong>${fmtDur(t.min)}</strong>
+          <span class="share" aria-hidden="true"><span style="width:${(t.min / d.tasks[0].min) * 100}%"></span></span></div>`).join('') : '<p class="muted">Aquí verás el tiempo de cada actividad. Escribe su nombre en el inicio antes de empezar.</p>'}
+        ${d.tasks.length > 4 ? `<button class="btn link" data-a="all-tasks">${view.all ? 'Ver menos' : `Ver todas (${d.tasks.length})`}</button>` : ''}
+      </div>
+      <div class="card level">
+        ${noPet() ? '' : `<div class="mini-pet">${mascotSVG(S.mascot, lv.lvl)}</div>`}
+        <div><strong>${noPet() ? '' : `${MASCOTS[S.mascot].name} · `}Nivel ${lv.lvl} · Racha: ${streak(S)} ${streak(S) === 1 ? 'día' : 'días'}</strong>
+          <div class="xp" role="progressbar" aria-label="Avance al siguiente nivel" aria-valuenow="${Math.round(lv.pct * 100)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${Math.round(lv.pct * 100)}%"></span></div>
+          <small class="muted">${fmtDur(totalFocus(S))} en total · faltan ${fmtDur(lv.next - totalFocus(S))} para el nivel ${lv.lvl + 1}${nextU ? ` · nivel ${nextU.lvl}: ${nextU.name}` : ''}</small></div>
+      </div>
       </div>
     </div>`;
   },
+
+  meta: () => `
+    ${bar('Meta diaria')}
+    <div class="sub">
+      <p class="muted">¿Cuánto quieres enfocarte cada día? Es opcional.</p>
+      <div class="chips four">${[0, 30, 60, 120].map((m) => `
+        <button class="chip ${S.goal === m ? 'sel' : ''}" aria-pressed="${S.goal === m}" data-a="goal-set" data-v="${m}">${m ? fmtDur(m) : 'Sin'}</button>`).join('')}</div>
+      <div class="stepper-row card"><span><strong>Tiempo al día</strong></span>
+        <div class="stepper">
+          <button class="icon-btn" data-a="goal-step" data-v="-15" aria-label="15 minutos menos" ${S.goal <= 0 ? 'disabled' : ''}>−</button>
+          <output>${S.goal ? fmtDur(S.goal) : 'Sin meta'}</output>
+          <button class="icon-btn" data-a="goal-step" data-v="15" aria-label="15 minutos más" ${S.goal >= 720 ? 'disabled' : ''}>+</button>
+        </div></div>
+      <p class="muted">Si la cambias, los días anteriores se comparan con la meta nueva.</p>
+      <button class="btn primary big" data-a="back">Listo</button>
+    </div>`,
+
+  color: () => `
+    ${bar('Color de fondo')}
+    <div class="sub picker">
+      <div class="clock-preview">${clockSVG(0.75)}</div>
+      ${swatches()}
+      <button class="btn primary big" data-a="back">Listo</button>
+    </div>`,
 
   ajustes: () => `
     ${bar('Ajustes')}
     <div class="sub list">
       ${linkRow('perfil', I.user, 'Tu nombre', esc(S.name || 'Sin nombre'))}
       ${linkRow('tiempo', I.timer, 'Cuenta regresiva y alarmas', `${countLabel()} · ${warnsLabel()}`)}
+      ${linkRow('meta', I.stats, 'Meta diaria', S.goal ? fmtDur(S.goal) : 'Sin meta')}
       ${linkRow('avisos', I.bell, 'Avisos y vibración')}
       ${linkRow('fondo', I.moon, 'Segundo plano', S.bgAudio ? 'Activado' : 'Desactivado')}
       ${linkRow('sync', I.cloud, 'Sincronizar con Google', sync.getUser() ? 'Conectado' : 'Solo en este dispositivo')}
@@ -581,23 +682,22 @@ function render() {
 // ---------- Temporizador ----------
 const chainWanted = () => S.bgAudio || S.noise !== 'ninguno';
 
-// Cada segmento termina en el próximo suceso: cambio de bloque o alarma previa.
+// El audio llega sin cortes hasta el próximo suceso: cambio de bloque o alarma previa.
 function feedChain(bell) {
   if (!R || R.paused || R.waiting) return;
   const total = totalRemMs();
   const next = pendingWarns().map((m) => total - m * 60000).filter((ms) => ms > 0);
-  const ms = Math.min(R.endAt - Date.now(), ...next);
-  audio.playSegment(Math.min(audio.SEG, Math.max(0.25, ms / 1000)), bell);
+  audio.playUntil(Date.now() + Math.min(R.endAt - Date.now(), ...next), bell);
 }
 
 // ---------- Alarmas antes de terminar ----------
 const WARN_LATE = 90000; // si se pasó por más que esto (app dormida), ya no se avisa
 
 // Marca las alarmas que ya tocaban y devuelve el texto del aviso, o null.
-function takeWarn() {
+function takeWarn(early = 0) {
   if (!R) return null;
   const total = totalRemMs();
-  const due = pendingWarns().filter((m) => total <= m * 60000);
+  const due = pendingWarns().filter((m) => total - early <= m * 60000);
   if (!due.length) return null;
   R.warned = [...(R.warned || []), ...due];
   saveRun(R);
@@ -608,9 +708,9 @@ function takeWarn() {
   return text;
 }
 
-function checkWarn() {
+function checkWarn(early) {
   if (!R || R.paused || R.waiting) return false;
-  const text = takeWarn();
+  const text = takeWarn(early);
   if (!text) return false;
   if (chainWanted()) feedChain('aviso');
   else audio.blip('aviso');
@@ -632,7 +732,7 @@ audio.onEnded(() => {
   if (C) { beginCounted(); return; }
   if (!R || R.paused || R.waiting) return;
   if (Date.now() >= R.endAt - 400) advance(false);
-  else if (!checkWarn()) feedChain();
+  else if (!checkWarn(400)) feedChain();
 });
 
 // ---------- Cuenta regresiva ----------
@@ -663,7 +763,8 @@ function beginCounted() {
 
 function startRun(kind, plan) {
   notice = null;
-  R = { kind, plan, idx: 0, paused: false, waiting: false, rem: 0, act: null, warned: [], endAt: Date.now() + plan[0].min * 60000 };
+  goalHit = false;
+  R = { kind, plan, task: S.task.trim(), idx: 0, paused: false, waiting: false, rem: 0, act: null, warned: [], endAt: Date.now() + plan[0].min * 60000 };
   lastRun = { kind, plan };
   saveRun(R);
   stack = [];
@@ -676,18 +777,32 @@ function startRun(kind, plan) {
   say(phaseTitle());
 }
 
+// Anota el enfoque y avisa si con él se cumple la meta del día.
+function credit(min, end, partial) {
+  const k = dayKey(new Date(end));
+  const before = S.stats.days[k] || 0;
+  addFocus(S, min, { end, task: R.task, partial });
+  if (S.goal && before < S.goal && S.stats.days[k] >= S.goal) {
+    goalHit = true;
+    notice = { text: `¡Cumpliste tu meta de hoy: ${fmtDur(S.goal)}!`, until: Date.now() + 10000 };
+  }
+}
+
+// Últimas tareas distintas, para no volver a escribirlas.
+const recentTasks = () => [...new Set(S.log.filter((e) => e.k).map((e) => e.k).reverse())].slice(0, 8);
+
 function creditPartial() {
   const ph = phase();
   if (ph && ph.type === 'focus' && !R.waiting) {
     const done = (ph.min * 60000 - remainingMs()) / 60000;
-    addFocus(S, Math.round(done * 10) / 10);
+    credit(Math.round(done * 10) / 10, Date.now(), true);
   }
 }
 
 function advance(silent) {
   if (!R) return;
   const ph = phase();
-  if (ph.type === 'focus') addFocus(S, ph.min);
+  if (ph.type === 'focus') credit(ph.min, R.endAt, false);
   if (R.idx + 1 >= R.plan.length) { finish(); return; }
   const prevEnd = R.endAt;
   R.idx++;
@@ -798,6 +913,8 @@ function updateClock() {
   if (t) t.textContent = fmt(rem);
   const ring = document.getElementById('ring');
   const ph = phase();
+  const pie = screen === 'run' && document.querySelector('.ring-stage .pie');
+  if (pie && ph) pie.setAttribute('d', piePath(rem / (ph.min * 60000)));
   if (ring && ph) ring.style.strokeDashoffset = String(RING_C * (rem / (ph.min * 60000)));
   document.title = `${fmt(rem)} · ${ph && ph.type === 'focus' ? 'Enfoque' : 'Pausa'}`;
 }
@@ -869,12 +986,20 @@ const ACTIONS = {
   go: (v) => go(v),
   pet: (v) => {
     S.mascot = v;
-    S.noise = MASCOTS[v].noise;
+    if (MASCOTS[v].noise) S.noise = MASCOTS[v].noise; // el reloj conserva tu sonido
     applyTheme();
     persist();
     render();
     if (R && !R.paused && !R.waiting && chainWanted()) feedChain();
   },
+  'clock-color': (v) => { S.clockBg = v; applyTheme(); persist(); render(); },
+  unit: (v) => { view = { unit: v, off: 0, all: false }; render(); },
+  period: (v) => { view.off = Math.min(0, view.off + +v); render(); },
+  'all-tasks': () => { view.all = !view.all; render(); },
+  bar: (v, b) => readBar(b),
+  heat: (v) => { document.getElementById('heat-out').textContent = v; },
+  'goal-set': (v) => { S.goal = +v; persist(); render(); },
+  'goal-step': (v) => { S.goal = clamp(S.goal + +v, 0, 720); persist(); render(); },
   opinar: () => document.dispatchEvent(new Event('lienzo-opinar')),
   'finish-onboard': () => { S.onboarded = true; persist(); screen = 'home'; render(); },
   mode: (v) => { S.mode = v; persist(); render(); },
@@ -972,14 +1097,31 @@ const ACTIONS = {
 };
 
 app.addEventListener('click', (e) => {
+  audio.unlock();
   const b = e.target.closest('[data-a]');
   if (!b || !app.contains(b)) return;
   const fn = ACTIONS[b.dataset.a];
   if (fn) fn(b.dataset.v, b, e);
 });
 
+// Detalle de una barra: al tocarla, al pasar el cursor o con el teclado.
+function readBar(b) {
+  const out = document.getElementById(b.dataset.out || 'readout');
+  if (out) out.textContent = b.getAttribute('aria-label');
+}
+for (const ev of ['pointerover', 'focusin']) {
+  app.addEventListener(ev, (e) => {
+    const b = e.target.closest('.chart .col');
+    if (b) readBar(b);
+    const h = e.target.closest('.heat [data-v]');
+    if (h) ACTIONS.heat(h.dataset.v);
+  });
+}
+
 app.addEventListener('input', (e) => {
   const f = e.target.dataset.f;
+  if (f === 'task') { S.task = e.target.value.slice(0, 40); persist(); }
+  if (f === 'clock') { S.clockBg = validColor(e.target.value); applyTheme(); persist(); }
   if (f === 'name') {
     S.name = e.target.value.slice(0, 12);
     const c = document.getElementById('cnt');
@@ -994,6 +1136,7 @@ app.addEventListener('input', (e) => {
 });
 
 app.addEventListener('change', (e) => {
+  if (e.target.dataset.f === 'clock') { render(); return; }
   if (e.target.dataset.f !== 'volume') return;
   if (R && !R.paused && !R.waiting && chainWanted()) feedChain();
   else if (S.noise !== 'ninguno') audio.preview(S.noise, 3);

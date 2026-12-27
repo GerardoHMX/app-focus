@@ -21,7 +21,11 @@ export const DEFAULTS = {
   autoNext: true,
   keepAwake: false,
   bgAudio: true,
+  task: '', // en qué se va a trabajar (opcional)
+  goal: 0, // meta diaria en minutos (0 = sin meta)
+  clockBg: '#973352', // fondo de la vista "Solo reloj"
   stats: { days: {} },
+  log: [], // bloques: { t: fin, m: minutos, k: tarea, p: 1 si quedó a medias }
   bag: [],
   lastAct: null,
   updatedAt: 0,
@@ -32,7 +36,7 @@ export const DEFAULTS = {
 export const SETTINGS_KEYS = [
   'onboarded', 'name', 'mascot', 'noise', 'volume', 'mode', 'freeMin', 'freeCustom',
   'sessionHours', 'method', 'custom', 'vibrate', 'autoNext', 'keepAwake', 'bgAudio',
-  'countdown', 'warns'
+  'countdown', 'warns', 'goal', 'clockBg'
 ];
 
 const LEGACY_NOISE = { cafe: 'pop', elevador: 'pop', ambiente: 'pop', blanco: 'house', lluvia: 'lofi', marron: 'chill', olas: 'spa' };
@@ -47,6 +51,7 @@ export function load() {
       ...raw,
       custom: { ...DEFAULTS.custom, ...(raw.custom || {}) },
       stats: { days: { ...(raw.stats?.days || {}) } },
+      log: Array.isArray(raw.log) ? raw.log : [],
       bag: Array.isArray(raw.bag) ? raw.bag : [],
       noise: LEGACY_NOISE[raw.noise] || raw.noise || DEFAULTS.noise,
       mascot: raw.mascot === 'reloj' ? 'castor' : (raw.mascot || DEFAULTS.mascot)
@@ -81,10 +86,18 @@ export function dayKey(d = new Date()) {
   return `${d.getFullYear()}-${m}-${dd}`;
 }
 
-export function addFocus(s, min) {
+const LOG_MAX = 3000; // bloques guardados con su hora y tarea
+
+// Suma minutos al día en que terminó el bloque y lo anota en el historial.
+export function addFocus(s, min, { end = Date.now(), task = '', partial = false } = {}) {
   if (!(min > 0)) return;
-  const k = dayKey();
+  const k = dayKey(new Date(end));
   s.stats.days[k] = Math.round(((s.stats.days[k] || 0) + min) * 10) / 10;
+  if (min < 1) return;
+  const e = { t: Math.round(end), m: min };
+  if (task) e.k = task;
+  if (partial) e.p = 1;
+  s.log = [...s.log, e].slice(-LOG_MAX);
 }
 
 export const totalFocus = (s) => Object.values(s.stats.days).reduce((a, b) => a + b, 0);
@@ -95,17 +108,6 @@ export function streak(s) {
   if (!(s.stats.days[dayKey(d)] > 0)) d.setDate(d.getDate() - 1);
   while (s.stats.days[dayKey(d)] > 0) { n++; d.setDate(d.getDate() - 1); }
   return n;
-}
-
-export function lastDays(s, n = 7) {
-  const out = [];
-  const d = new Date();
-  d.setDate(d.getDate() - (n - 1));
-  for (let i = 0; i < n; i++) {
-    out.push({ key: dayKey(d), day: d.getDay(), min: s.stats.days[dayKey(d)] || 0 });
-    d.setDate(d.getDate() + 1);
-  }
-  return out;
 }
 
 // Nivel de la mascota: sube con los minutos de enfoque acumulados.
@@ -123,7 +125,9 @@ export function merge(local, remote) {
   if (!remote) return local;
   const days = { ...(remote.days || {}) };
   for (const [k, v] of Object.entries(local.stats.days)) days[k] = Math.max(v, days[k] || 0);
-  const out = { ...local, stats: { days } };
+  const seen = new Map([...(remote.log || []), ...local.log].map((e) => [e.t, e]));
+  const log = [...seen.values()].sort((a, b) => a.t - b.t).slice(-LOG_MAX);
+  const out = { ...local, stats: { days }, log };
   if ((remote.updatedAt || 0) > (local.updatedAt || 0) && remote.settings) {
     for (const k of SETTINGS_KEYS) if (k in remote.settings) out[k] = remote.settings[k];
     out.updatedAt = remote.updatedAt;
@@ -134,5 +138,5 @@ export function merge(local, remote) {
 export function toRemote(s) {
   const settings = {};
   for (const k of SETTINGS_KEYS) settings[k] = s[k];
-  return { settings, days: s.stats.days, updatedAt: s.updatedAt };
+  return { settings, days: s.stats.days, log: s.log, updatedAt: s.updatedAt };
 }

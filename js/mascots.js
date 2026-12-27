@@ -31,7 +31,9 @@ export const MASCOTS = {
   },
   castor: {
     name: 'Castor', theme: 'bosque', themeName: 'Río del bosque', themeColor: '#EFE6D8', noise: 'piano'
-  }
+  },
+  // Sin mascota: solo el reloj, con el color de fondo que elija la persona.
+  ninguna: { name: 'Solo reloj', theme: 'reloj', themeName: 'Solo reloj' }
 };
 
 export const UNLOCKS = [

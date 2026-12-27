@@ -1,19 +1,24 @@
 // Motor de sonido.
 // Todo se genera en el dispositivo (sin archivos de audio que descargar).
 // Para que la alarma suene aunque uses otras apps, el tiempo se reproduce como
-// una cadena de "segmentos" de audio que terminan justo en el cambio de fase:
-// el navegador deja seguir sonando el audio en segundo plano y el evento
-// "ended" avisa a la app aunque no esté en pantalla.
+// una cadena de "tramos" de audio: el navegador deja seguir sonando el audio en
+// segundo plano y avisa a la app al llegar al cambio de fase.
+// Para que la música no se corte entre tramos hay dos reproductores: el segundo
+// entra un instante antes de que acabe el primero, con un fundido entre ambos.
+// Si el sistema no deja hacer el relevo, el evento "ended" continúa la cadena.
 
 import { MUSIC } from './music.js';
 
 const SR = 44100; // calidad de CD: evita que el teléfono re-escale y ensucie el sonido
 const LOOP = 20; // segundos del bucle de ruido (la música usa su propio largo)
-export const SEG = 60; // duración máxima de cada segmento
+export const SEG = 60; // duración máxima de cada tramo
+const FADE = 0.4; // segundos de fundido entre un tramo y el siguiente
+const PREP = 6; // segundos de anticipación para preparar el siguiente
 const NOISE_PEAK = 0.42; // ruido + campana nunca pasan de 1.0 (sin saturar)
 const CHIME_PEAK = 0.55;
 
-const bg = document.getElementById('bg-audio');
+const players = [document.getElementById('bg-audio'), document.getElementById('bg-audio-2')];
+let bg = players[0]; // el que está sonando
 const fx = document.getElementById('fx-audio');
 
 const cache = {};
@@ -23,14 +28,21 @@ let mode = 'idle'; // idle | chain | count | ring | preview
 let noiseId = 'marron';
 let volume = 0.6;
 let endedCb = () => {};
-let bgUrl = null;
-let fxUrl = null;
+const urls = new Map();
+let chain = null; // { until, max, end, last, next } del tramo que suena
+let chainTimer = null;
 let previewTimer = null;
 
-bg.addEventListener('ended', () => {
-  if (mode === 'chain' || mode === 'count') endedCb();
-  else if (mode !== 'idle') mode = 'idle';
-});
+for (const el of players) {
+  el.addEventListener('ended', () => {
+    if (el !== bg) return; // ya entró el relevo
+    if (mode === 'chain') handOff();
+    else if (mode === 'count') endedCb();
+    else mode = 'idle';
+  });
+  el.addEventListener('timeupdate', () => { if (el === bg) watchChain(); });
+  el.addEventListener('playing', () => { if (el === bg) watchChain(); });
+}
 
 export const onEnded = (cb) => { endedCb = cb; };
 export const getMode = () => mode;
@@ -175,40 +187,137 @@ function toWavUrl(L, R) {
   return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
 }
 
-function playOn(el, L, R, isBg) {
+function setSource(el, L, R) {
+  if (urls.has(el)) URL.revokeObjectURL(urls.get(el));
   const url = toWavUrl(L, R);
-  if (isBg) { if (bgUrl) URL.revokeObjectURL(bgUrl); bgUrl = url; }
-  else { if (fxUrl) URL.revokeObjectURL(fxUrl); fxUrl = url; }
+  urls.set(el, url);
   el.src = url;
+}
+
+const start = (el) => {
   const p = el.play();
-  if (p && p.catch) p.catch(() => {});
+  return p && p.catch ? p.catch(() => {}) : p;
+};
+
+// Un sonido suelto (campana, cuenta, muestra) en lugar de la cadena.
+function playSingle(L, R) {
+  stopChain();
+  other().pause();
+  setSource(bg, L, R);
+  start(bg);
+}
+
+function playFx(L, R) {
+  setSource(fx, L, R);
+  start(fx);
+}
+
+const other = () => (bg === players[0] ? players[1] : players[0]);
+
+function stopChain() {
+  clearTimeout(chainTimer);
+  chain = null;
+}
+
+// iPhone solo deja sonar un reproductor que ya arrancó con un toque.
+let unlocked = false;
+export function unlock() {
+  if (unlocked) return;
+  unlocked = true;
+  const quiet = new Float32Array(Math.floor(SR * 0.05));
+  for (const el of [...players, fx]) {
+    if (!el.paused) continue;
+    setSource(el, quiet, quiet);
+    start(el);
+  }
 }
 
 // Con el ruido de fondo: ruido (≤0.42) + campana (≤0.55) nunca pasan de 1.0.
 const chimeGain = () => Math.min(1, Math.max(0.5, volume));
 
-// Segmento de ruido de `seconds` segundos; `bell` ('campana' o 'aviso') suena al inicio.
-export function playSegment(seconds, bell) {
-  clearTimeout(previewTimer);
+// Genera un tramo que cubre `seconds`, más el fundido de salida.
+function renderChunk(seconds, bell) {
   const base = noiseBuf(noiseId);
   const len = base.L.length;
-  const ns = Math.max(1, Math.round(seconds * SR));
+  const body = Math.max(1, Math.round(seconds * SR));
+  const f = Math.round(FADE * SR);
+  const ns = body + f;
   const L = new Float32Array(ns);
   const R = new Float32Array(ns);
   const g = noiseId === 'ninguno' ? 1 : volume;
   for (let i = 0; i < ns; i++) {
     const j = (offset + i) % len;
-    L[i] = base.L[j] * g;
-    R[i] = base.R[j] * g;
+    const k = g * Math.min(1, i / f, (ns - i) / f);
+    L[i] = base.L[j] * k;
+    R[i] = base.R[j] * k;
   }
-  offset = (offset + ns) % len;
+  offset = (offset + body) % len;
   if (bell) {
     const c = getChime(bell);
     const cg = chimeGain();
     for (let i = 0; i < Math.min(c.length, ns); i++) { L[i] += c[i] * cg; R[i] += c[i] * cg; }
   }
+  return { L, R, secs: body / SR };
+}
+
+// Suena sin cortes hasta `until` (hora en ms) y entonces avisa con onEnded.
+// `bell` ('campana' o 'aviso') suena al inicio.
+export function playUntil(until, bell, max = SEG) {
+  clearTimeout(previewTimer);
+  // En pleno relevo, el tramo que sale termina solo su fundido.
+  const old = bg;
+  const fading = mode === 'chain' && chain && !old.paused && old.currentTime >= chain.secs - 0.05;
+  stopChain();
+  const left = Math.max(0.25, (until - Date.now()) / 1000);
+  const c = renderChunk(Math.min(max, left), bell);
+  const el = old.paused || old.ended ? old : other();
+  if (el !== old && !fading) old.pause();
+  if (el === old) other().pause();
+  setSource(el, c.L, c.R);
+  bg = el;
   mode = 'chain';
-  playOn(bg, L, R, true);
+  chain = { until, max, secs: c.secs, last: left <= max, next: null };
+  start(el);
+}
+
+// Prepara el siguiente tramo y hace el relevo justo a tiempo.
+function watchChain() {
+  if (mode !== 'chain' || !chain) return;
+  clearTimeout(chainTimer);
+  const left = chain.secs - bg.currentTime;
+  if (left <= 0.012) { handOff(); return; }
+  if (!chain.last && !chain.next && left <= PREP) {
+    const rest = Math.max(0.25, (chain.until - Date.now()) / 1000 - left);
+    const c = renderChunk(Math.min(chain.max, rest));
+    setSource(other(), c.L, c.R);
+    chain.next = { until: chain.until, max: chain.max, secs: c.secs, last: rest <= chain.max, next: null };
+  }
+  if (!bg.paused) chainTimer = setTimeout(watchChain, Math.max(4, (left <= 0.5 ? left - 0.012 : left - 0.4) * 1000));
+}
+
+function handOff() {
+  clearTimeout(chainTimer);
+  if (!chain) return;
+  if (chain.last) {
+    if (chain.told && !bg.ended) return;
+    chain.told = true;
+    endedCb();
+    return;
+  }
+  if (!chain.next) { playUntil(chain.until, null, chain.max); return; }
+  const from = bg;
+  const to = other();
+  const cur = chain;
+  chain = cur.next;
+  bg = to;
+  const p = to.play();
+  if (p && p.catch) p.catch(() => {
+    // No dejó entrar al relevo: sigue el mismo reproductor cuando termine.
+    if (bg !== to || mode !== 'chain') return;
+    bg = from;
+    chain = { ...cur, next: null };
+    if (from.ended) playUntil(cur.until, null, cur.max);
+  });
 }
 
 // Alarma: la campana varias veces.
@@ -223,7 +332,7 @@ export function ring(times = 3) {
     for (let i = 0; i < c.length; i++) out[o + i] = c[i] * cg;
   }
   mode = 'ring';
-  playOn(bg, out, out, true);
+  playSingle(out, out);
 }
 
 // Cuenta regresiva: un tic por segundo (los 3 últimos, más agudos).
@@ -242,10 +351,7 @@ export function countdown(seconds) {
     }
   }
   mode = 'count';
-  playOn(bg, out, out, true);
-  // Este toque también habilita el otro reproductor (iPhone lo exige).
-  const quiet = new Float32Array(Math.floor(SR * 0.05));
-  playOn(fx, quiet, quiet, false);
+  playSingle(out, out);
 }
 
 // Sonido corto sin tocar el audio de fondo.
@@ -254,7 +360,7 @@ export function blip(bell = 'campana') {
   const cg = chimeGain() / CHIME_PEAK * 0.85;
   const out = new Float32Array(c.length);
   for (let i = 0; i < c.length; i++) out[i] = c[i] * cg;
-  playOn(fx, out, out, false);
+  playFx(out, out);
 }
 
 // Escuchar un ruido unos segundos (pantalla de sonido).
@@ -270,7 +376,7 @@ export function preview(id, seconds = 5) {
     R[i] = base.R[i % base.R.length] * volume * fade;
   }
   mode = 'preview';
-  playOn(bg, L, R, true);
+  playSingle(L, R);
   clearTimeout(previewTimer);
   previewTimer = setTimeout(() => { if (mode === 'preview') mode = 'idle'; }, seconds * 1000);
 }
@@ -278,7 +384,8 @@ export function preview(id, seconds = 5) {
 export function stop() {
   clearTimeout(previewTimer);
   mode = 'idle';
-  bg.pause();
+  stopChain();
+  for (const el of players) el.pause();
 }
 
 // Prepara los sonidos con anticipación para que el primer toque sea rápido.
