@@ -329,7 +329,7 @@ const SCREENS = {
         <button data-a="go" data-v="ajustes">${I.gear}<span>${t('Ajustes')}</span></button>
       </nav>
       <button class="btn link opinar" data-a="opinar">${t('Opinar sobre la app')}</button>
-      <a class="btn link legal" href="conoce/legal/">${t('Aviso legal y privacidad')}</a>
+      <a class="btn link legal" href="conoce/legal/${lang() === 'en' ? 'en/' : ''}">${t('Aviso legal y privacidad')}</a>
     </div>`;
   },
 
