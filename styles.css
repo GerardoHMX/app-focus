@@ -553,3 +553,6 @@ button.stat { cursor: pointer; justify-content: flex-start; }
   .preview > .time { font-size: 44px; }
   .lang-pick button { min-height: 28px; }
 }
+
+/* Enlace legal del inicio: ocupa todo el ancho de la cuadrícula, como «Opinar» */
+.btn.legal { grid-column: 1 / -1; justify-self: center; }

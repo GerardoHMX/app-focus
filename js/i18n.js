@@ -74,7 +74,7 @@ const EN = {
   'No cierres la app deslizándola hacia arriba; eso detiene el sonido.': 'Do not swipe the app away; that stops the sound.',
   'No se pudo iniciar sesión:': 'Could not sign in:', 'No se pudo sincronizar:': 'Could not sync:',
   'Nombre (máximo 12 letras)': 'Name (up to 12 letters)', 'Actividad (opcional)': 'Activity (optional)', 'Nombre de la actividad, opcional': 'Activity name, optional',
-  Notificaciones: 'Notifications', Números: 'Numbers', Opciones: 'Options', 'Opinar sobre la app': 'Give feedback on the app',
+  Notificaciones: 'Notifications', Números: 'Numbers', Opciones: 'Options', 'Opinar sobre la app': 'Give feedback on the app', 'Aviso legal y privacidad': 'Legal notice and privacy (Spanish)',
   'Otra actividad': 'Another activity', 'Otro color': 'Another color', Otro: 'Other',
   'Pausa corta': 'Short break', 'Pausa larga cada (bloques)': 'Long break every (blocks)', 'Pausa larga': 'Long break',
   '¡Pausa terminada! ¿Seguimos?': 'Break is over! Shall we go on?', 'Pausa terminada.': 'Break is over.', Pausa: 'Break',
