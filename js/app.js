@@ -11,6 +11,8 @@ import * as sync from './sync.js';
 
 let S = load();
 let R = loadRun();
+let C = null; // cuenta regresiva en curso: { kind, plan, endAt }
+let notice = null; // aviso reciente de tiempo restante: { text, until }
 let lastRun = null;
 let stack = [];
 let screen = 'home';
@@ -46,6 +48,7 @@ const I = {
   gear: ic('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>'),
   minimal: ic('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
   user: ic('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>'),
+  timer: ic('<circle cx="12" cy="14" r="7"/><path d="M12 14v-4M9 2h6M12 2v5"/>'),
   bell: ic('<path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0"/>'),
   moon: ic('<path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/>'),
   cloud: ic('<path d="M18 10h-1.3A8 8 0 104 16.3"/><path d="M8 17l4 4 4-4M12 12v9"/>'),
@@ -86,6 +89,21 @@ function remainingMs() {
 }
 const focusIndex = () => R.plan.slice(0, R.idx + 1).filter((p) => p.type === 'focus').length;
 const focusCount = () => R.plan.filter((p) => p.type === 'focus').length;
+
+// Tiempo que falta para terminar toda la sesión (no solo el bloque).
+const planMin = (plan) => plan.reduce((a, p) => a + p.min, 0);
+const totalRemMs = () => remainingMs() + planMin(R.plan.slice(R.idx + 1)) * 60000;
+
+// Alarmas que sí caben en esta sesión y aún no suenan, en minutos.
+const pendingWarns = () => S.warns
+  .filter((w) => w.on && w.min < planMin(R.plan) && !(R.warned || []).includes(w.min))
+  .map((w) => w.min);
+
+function warnsLabel() {
+  const mins = [...new Set(S.warns.filter((w) => w.on).map((w) => w.min))].sort((a, b) => b - a);
+  return mins.length ? `Alarma ${mins.join(' y ')} min antes` : 'Sin alarmas previas';
+}
+const countLabel = () => (S.countdown ? `Cuenta de ${S.countdown} s` : 'Sin cuenta regresiva');
 
 function phaseTitle() {
   const ph = phase();
@@ -139,8 +157,19 @@ function petCards() {
     <button class="pet ${S.mascot === id ? 'sel' : ''}" data-theme="${m.theme}" data-a="pet" data-v="${id}" aria-pressed="${S.mascot === id}">
       <span class="pet-art">${mascotSVG(id, lvlNow())}</span>
       <strong>${m.name}</strong>
-      <small>${m.themeName} · ${NOISES[m.noise]}</small>
     </button>`).join('');
+}
+
+// Todas las mascotas a la vista; el ambiente y la música solo de la elegida.
+function petPicker() {
+  const m = MASCOTS[S.mascot] || MASCOTS.buho;
+  return `<div class="pets">${petCards()}</div>
+    <p class="muted center-text">${m.themeName} · ${NOISES[m.noise]}</p>`;
+}
+
+function startBtn() {
+  const min = S.mode === 'libre' ? S.freeMin : planMin(makePlan('sesion'));
+  return `<button class="btn primary big start" data-a="start">${I.play}<span>Empezar · ${fmtDur(min)}</span></button>`;
 }
 
 // Enlace para compartir: la dirección de la app, sin parámetros.
@@ -173,8 +202,8 @@ const SCREENS = {
       <label class="field"><span>¿Cómo te llamas? <small id="cnt">${S.name.length}/12</small></span>
         <input data-f="name" maxlength="12" value="${esc(S.name)}" placeholder="Tu nombre" autocomplete="given-name"></label>
       <p class="label">Elige tu mascota</p>
-      <div class="pets">${petCards()}</div>
-      <button class="btn primary big" data-a="finish-onboard">Comenzar</button>
+      ${petPicker()}
+      <div class="sticky-cta"><button class="btn primary big" data-a="finish-onboard">Comenzar</button></div>
     </div>`,
 
   home: () => {
@@ -192,13 +221,8 @@ const SCREENS = {
         <div><p class="muted">${greeting()},</p><h1 tabindex="-1">${esc(S.name || 'amigo')}</h1></div>
         <button class="lvl" data-a="go" data-v="progreso" aria-label="Nivel ${lv.lvl}, ver progreso">Nv ${lv.lvl}</button>
       </header>
-      <section class="stage">
-        ${sceneSVG(S.mascot)}
-        <p class="bubble">${idleMsg}</p>
-        <div class="stage-art">${mascotHTML('idle')}</div>
-      </section>
       <div class="seg" role="group" aria-label="Modo">
-        <button data-a="mode" data-v="libre" aria-pressed="${S.mode === 'libre'}">Tiempo libre</button>
+        <button data-a="mode" data-v="libre" aria-pressed="${S.mode === 'libre'}">Tiempo definido</button>
         <button data-a="mode" data-v="sesion" aria-pressed="${S.mode === 'sesion'}">Sesión de estudio</button>
       </div>
       ${S.mode === 'libre' ? `
@@ -210,7 +234,13 @@ const SCREENS = {
           <small>${sum.blocks} bloques de ${m.focus} min · pausas de ${m.short} y ${m.long} min</small></span>
           <span class="link-like">Cambiar</span>
         </button>`}
-      <button class="btn primary big" data-a="start">Empezar</button>
+      ${startBtn()}
+      <button class="btn link timer-link" data-a="go" data-v="tiempo">${I.timer}<span>${countLabel()} · ${warnsLabel()}</span></button>
+      <section class="stage">
+        ${sceneSVG(S.mascot)}
+        <p class="bubble">${idleMsg}</p>
+        <div class="stage-art">${mascotHTML('idle')}</div>
+      </section>
       <nav class="dock" aria-label="Opciones">
         <button data-a="go" data-v="mascota">${I.pet}<span>Mascota</span></button>
         <button data-a="go" data-v="sesion">${I.plan}<span>Sesión</span></button>
@@ -222,6 +252,16 @@ const SCREENS = {
     </div>`;
   },
 
+  count: () => `
+    <div class="screen center">
+      <section class="stage">${sceneSVG(S.mascot)}<div class="stage-art">${mascotHTML('idle')}</div></section>
+      <h1 class="title" tabindex="-1">Prepárate, ${esc(S.name || 'amigo')}</h1>
+      <p class="time count" id="count" role="timer">${countLeft()}</p>
+      <p class="muted">Tu sesión de ${fmtDur(planMin(C.plan))} está por comenzar.</p>
+      <button class="btn primary big" data-a="count-now">Empezar ya</button>
+      <button class="btn" data-a="count-cancel">Cancelar</button>
+    </div>`,
+
   run: () => {
     const ph = phase();
     if (!ph) return SCREENS.home();
@@ -232,6 +272,7 @@ const SCREENS = {
     const msg = R.waiting
       ? (isBreak ? `¡Hora de la pausa! Voy a: ${ACTIVITIES[act].label.toLowerCase()}.` : '¡Pausa terminada! ¿Seguimos?')
       : R.paused ? 'En pausa. Aquí te espero.'
+      : notice ? notice.text
       : isBreak ? ACTIVITIES[act].msg
       : FOCUS_MSGS[R.idx % FOCUS_MSGS.length];
     const nx = R.plan[R.idx + 1];
@@ -303,16 +344,46 @@ const SCREENS = {
       <button class="btn primary big" data-a="custom-save">Usar este tiempo</button>
     </div>`,
 
+  tiempo: () => {
+    const step = (a, i, v, label, dis) =>
+      `<button class="icon-btn" data-a="${a}" data-i="${i}" data-v="${v}" aria-label="${label}" ${dis ? 'disabled' : ''}>${v < 0 ? '−' : '+'}</button>`;
+    return `
+    ${bar('Cuenta y alarmas')}
+    <div class="sub">
+      <p class="label">Cuenta regresiva al empezar</p>
+      <div class="chips four">${[0, 3, 5, 10].map((s) => `
+        <button class="chip ${S.countdown === s ? 'sel' : ''}" aria-pressed="${S.countdown === s}" data-a="count-set" data-v="${s}">${s ? `${s} s` : 'Sin'}</button>`).join('')}</div>
+      <div class="stepper-row card"><span><strong>Segundos</strong></span>
+        <div class="stepper">
+          ${step('count-step', 0, -1, 'Un segundo menos', S.countdown <= 0)}
+          <output>${S.countdown} s</output>
+          ${step('count-step', 0, 1, 'Un segundo más', S.countdown >= 60)}
+        </div></div>
+      <p class="label">Alarmas antes de terminar la sesión</p>
+      ${S.warns.map((w, i) => `
+      <div class="card">
+        <button class="row plain" role="switch" aria-checked="${w.on}" data-a="warn-toggle" data-v="${i}">
+          <span class="row-text"><strong>Alarma ${i + 1}</strong><small>${w.on ? `Suena cuando faltan ${w.min} min` : 'Desactivada'}</small></span>
+          <span class="switch" aria-hidden="true"><span></span></span>
+        </button>
+        ${w.on ? `<div class="stepper center">
+          ${step('warn-step', i, -1, `Alarma ${i + 1}: un minuto menos`, w.min <= 1)}
+          <output>${w.min} min</output>
+          ${step('warn-step', i, 1, `Alarma ${i + 1}: un minuto más`, w.min >= 60)}
+        </div>` : ''}
+      </div>`).join('')}
+      <button class="btn" data-a="test-warn">${I.play}<span>Probar alarma</span></button>
+      <p class="muted">En una sesión de estudio cuentan para el final de toda la sesión, no de cada bloque. Si la sesión dura lo mismo o menos que la alarma, no suena.</p>
+      <button class="btn primary big" data-a="back">Listo</button>
+    </div>`;
+  },
+
   mascota: () => `
     ${bar('Mascota y tema')}
-    <div class="sub">
-      <p class="muted">Cada mascota trae su tema de color y su sonido de fondo.</p>
-      <div class="pets">${petCards()}</div>
-      <p class="muted">${MASCOTS[S.mascot].about}</p>
-      <div class="card">
-        <strong>Accesorios por nivel</strong>
-        <ul class="unlocks">${UNLOCKS.map((u) => `<li class="${lvlNow() >= u.lvl ? 'got' : ''}">Nivel ${u.lvl}: ${u.name}${lvlNow() >= u.lvl ? ' ✓' : ''}</li>`).join('')}</ul>
-      </div>
+    <div class="sub picker">
+      <section class="stage">${sceneSVG(S.mascot)}<div class="stage-art">${mascotHTML('idle')}</div></section>
+      ${petPicker()}
+      <div class="sticky-cta">${startBtn()}</div>
     </div>`,
 
   sesion: () => {
@@ -363,7 +434,7 @@ const SCREENS = {
         <input type="range" min="0" max="100" step="5" value="${S.volume}" data-f="volume"></label>
       <div class="card">
         <strong>Campana</strong>
-        <p class="muted">Suena igual al empezar, al pausar y en la alarma.</p>
+        <p class="muted">Suena igual al empezar, al pausar y al terminar.</p>
         <button class="btn" data-a="test-chime">${I.play}<span>Probar campana</span></button>
       </div>
     </div>`,
@@ -402,6 +473,7 @@ const SCREENS = {
     ${bar('Ajustes')}
     <div class="sub list">
       ${linkRow('perfil', I.user, 'Tu nombre', esc(S.name || 'Sin nombre'))}
+      ${linkRow('tiempo', I.timer, 'Cuenta regresiva y alarmas', `${countLabel()} · ${warnsLabel()}`)}
       ${linkRow('avisos', I.bell, 'Avisos y vibración')}
       ${linkRow('fondo', I.moon, 'Segundo plano', S.bgAudio ? 'Activado' : 'Desactivado')}
       ${linkRow('sync', I.cloud, 'Sincronizar con Google', sync.getUser() ? 'Conectado' : 'Solo en este dispositivo')}
@@ -509,29 +581,89 @@ function render() {
 // ---------- Temporizador ----------
 const chainWanted = () => S.bgAudio || S.noise !== 'ninguno';
 
-function feedChain(withChime) {
+// Cada segmento termina en el próximo suceso: cambio de bloque o alarma previa.
+function feedChain(bell) {
   if (!R || R.paused || R.waiting) return;
-  const sec = Math.min(audio.SEG, Math.max(0.25, (R.endAt - Date.now()) / 1000));
-  audio.playSegment(sec, withChime);
+  const total = totalRemMs();
+  const next = pendingWarns().map((m) => total - m * 60000).filter((ms) => ms > 0);
+  const ms = Math.min(R.endAt - Date.now(), ...next);
+  audio.playSegment(Math.min(audio.SEG, Math.max(0.25, ms / 1000)), bell);
+}
+
+// ---------- Alarmas antes de terminar ----------
+const WARN_LATE = 90000; // si se pasó por más que esto (app dormida), ya no se avisa
+
+// Marca las alarmas que ya tocaban y devuelve el texto del aviso, o null.
+function takeWarn() {
+  if (!R) return null;
+  const total = totalRemMs();
+  const due = pendingWarns().filter((m) => total <= m * 60000);
+  if (!due.length) return null;
+  R.warned = [...(R.warned || []), ...due];
+  saveRun(R);
+  if (Math.min(...due) * 60000 - total > WARN_LATE) return null;
+  const min = Math.max(1, Math.round(total / 60000));
+  const text = min === 1 ? 'Falta 1 minuto para terminar.' : `Faltan ${min} minutos para terminar.`;
+  notice = { text, until: Date.now() + 10000 };
+  return text;
+}
+
+function checkWarn() {
+  if (!R || R.paused || R.waiting) return false;
+  const text = takeWarn();
+  if (!text) return false;
+  if (chainWanted()) feedChain('aviso');
+  else audio.blip('aviso');
+  hopNext = true;
+  vibrate();
+  notify('Ya casi terminas', text);
+  say(text);
+  if (screen === 'run') render();
+  return true;
 }
 
 // Sonido en cada cambio (empezar, reanudar, cambio de bloque).
 function soundOnChange() {
-  if (R && !R.paused && !R.waiting && chainWanted()) feedChain(true);
+  if (R && !R.paused && !R.waiting && chainWanted()) feedChain('campana');
   else { audio.stop(); audio.blip(); }
 }
 
 audio.onEnded(() => {
+  if (C) { beginCounted(); return; }
   if (!R || R.paused || R.waiting) return;
   if (Date.now() >= R.endAt - 400) advance(false);
-  else feedChain(false);
+  else if (!checkWarn()) feedChain();
 });
 
-function startRun(kind, planOverride) {
-  const plan = planOverride || (kind === 'libre'
-    ? [{ type: 'focus', min: S.freeMin }]
-    : buildPlan(S.sessionHours * 60, methodOf(S)));
-  R = { kind, plan, idx: 0, paused: false, waiting: false, rem: 0, act: null, endAt: Date.now() + plan[0].min * 60000 };
+// ---------- Cuenta regresiva ----------
+const countLeft = () => (C ? Math.max(1, Math.ceil((C.endAt - Date.now()) / 1000)) : 0);
+
+const makePlan = (kind) => (kind === 'libre'
+  ? [{ type: 'focus', min: S.freeMin }]
+  : buildPlan(S.sessionHours * 60, methodOf(S)));
+
+function startCounted(kind, plan = makePlan(kind)) {
+  if (!S.countdown) { startRun(kind, plan); return; }
+  C = { kind, plan, endAt: Date.now() + S.countdown * 1000 };
+  stack = [];
+  screen = 'count';
+  hopNext = true;
+  render();
+  window.scrollTo(0, 0);
+  audio.countdown(S.countdown);
+  say(`Empieza en ${S.countdown} segundos.`);
+}
+
+function beginCounted() {
+  if (!C) return;
+  const { kind, plan } = C;
+  C = null;
+  startRun(kind, plan);
+}
+
+function startRun(kind, plan) {
+  notice = null;
+  R = { kind, plan, idx: 0, paused: false, waiting: false, rem: 0, act: null, warned: [], endAt: Date.now() + plan[0].min * 60000 };
   lastRun = { kind, plan };
   saveRun(R);
   stack = [];
@@ -572,12 +704,15 @@ function signal() {
   const nx = phase();
   hopNext = true;
   vibrate();
-  if (R.waiting) audio.ring(1);
-  else if (chainWanted()) feedChain(true);
-  else audio.blip();
-  const body = nx.type === 'focus'
+  // Si una alarma previa cae justo en el cambio de bloque, suena en lugar de la campana.
+  const warn = takeWarn();
+  const bell = warn ? 'aviso' : 'campana';
+  if (R.waiting) { if (warn) { audio.stop(); audio.blip(bell); } else audio.ring(1); }
+  else if (chainWanted()) feedChain(bell);
+  else audio.blip(bell);
+  const body = (warn ? `${warn} ` : '') + (nx.type === 'focus'
     ? `${nx.min} min de enfoque. ¡Tú puedes!`
-    : `${nx.min} min · ${ACTIVITIES[R.act].label}`;
+    : `${nx.min} min · ${ACTIVITIES[R.act].label}`);
   notify(phaseTitle(), body);
   say(`${phaseTitle()}. ${body}`);
   if (screen === 'run' || screen === 'minimal') render();
@@ -639,16 +774,24 @@ function endRun(goHome = true) {
 }
 
 setInterval(() => {
+  if (C && Date.now() >= C.endAt) beginCounted();
   if (R && !R.paused && !R.waiting) {
     const late = Date.now() - R.endAt;
     const chainOk = audio.getMode() === 'chain' && audio.isPlaying();
     if (late > 5000) catchUp();
     else if (late >= (chainOk ? 1500 : 0)) advance(false);
+    else checkWarn();
+  }
+  if (notice && Date.now() >= notice.until) {
+    notice = null;
+    if (screen === 'run') render();
   }
   updateClock();
 }, 250);
 
 function updateClock() {
+  const c = document.getElementById('count');
+  if (c && C) c.textContent = countLeft();
   if (!R) return;
   const rem = remainingMs();
   const t = document.getElementById('time');
@@ -730,13 +873,24 @@ const ACTIONS = {
     applyTheme();
     persist();
     render();
-    if (R && !R.paused && !R.waiting && chainWanted()) feedChain(false);
+    if (R && !R.paused && !R.waiting && chainWanted()) feedChain();
   },
   opinar: () => document.dispatchEvent(new Event('lienzo-opinar')),
   'finish-onboard': () => { S.onboarded = true; persist(); screen = 'home'; render(); },
   mode: (v) => { S.mode = v; persist(); render(); },
   preset: (v) => { S.freeMin = +v; S.freeCustom = false; persist(); render(); },
-  start: () => startRun(S.mode),
+  start: () => startCounted(S.mode),
+  'count-now': beginCounted,
+  'count-cancel': () => { C = null; audio.stop(); home(); },
+  'count-set': (v) => { S.countdown = +v; persist(); render(); },
+  'count-step': (v) => { S.countdown = clamp(S.countdown + +v, 0, 60); persist(); render(); },
+  'warn-toggle': (v) => { S.warns[v].on = !S.warns[v].on; persist(); render(); },
+  'warn-step': (v, b) => {
+    const w = S.warns[b.dataset.i];
+    w.min = clamp(w.min + +v, 1, 60);
+    persist(); render();
+  },
+  'test-warn': () => audio.blip('aviso'),
   'toggle-pause': togglePause,
   end: () => endRun(true),
   restart: () => { const { kind, plan } = R; endRun(false); startRun(kind, plan); },
@@ -745,7 +899,7 @@ const ACTIONS = {
   minimal: () => go('minimal'),
   'exit-minimal': back,
   'choose-again': () => { audio.stop(); home(); },
-  repeat: () => { audio.stop(); const lr = lastRun || { kind: 'libre' }; startRun(lr.kind, lr.plan); },
+  repeat: () => { audio.stop(); const lr = lastRun || { kind: 'libre' }; startCounted(lr.kind, lr.plan); },
   cmin: (v) => { const el = document.getElementById('cmin'); el.value = clamp((+el.value || 0) + +v, 1, 240); },
   'custom-save': () => {
     const v = clamp(Math.round(+document.getElementById('cmin').value || 25), 1, 240);
@@ -766,7 +920,7 @@ const ACTIONS = {
     persist();
     render();
     if (R && !R.paused && !R.waiting) {
-      if (chainWanted()) feedChain(false); else audio.stop();
+      if (chainWanted()) feedChain(); else audio.stop();
     } else audio.preview(v);
   },
   'test-chime': () => audio.blip(),
@@ -777,7 +931,7 @@ const ACTIONS = {
       if (p !== 'granted') S.notify = false;
     }
     if (k === 'keepAwake') { if (S.keepAwake) keepAwake(); else releaseWake(); }
-    if (k === 'bgAudio' && R && !R.paused && !R.waiting) { if (chainWanted()) feedChain(false); else audio.stop(); }
+    if (k === 'bgAudio' && R && !R.paused && !R.waiting) { if (chainWanted()) feedChain(); else audio.stop(); }
     persist();
     render();
   },
@@ -841,7 +995,7 @@ app.addEventListener('input', (e) => {
 
 app.addEventListener('change', (e) => {
   if (e.target.dataset.f !== 'volume') return;
-  if (R && !R.paused && !R.waiting && chainWanted()) feedChain(false);
+  if (R && !R.paused && !R.waiting && chainWanted()) feedChain();
   else if (S.noise !== 'ninguno') audio.preview(S.noise, 3);
 });
 
@@ -868,7 +1022,7 @@ if (R) {
   catchUp();
   // El navegador solo deja reanudar el sonido después de un toque.
   const resume = () => {
-    if (R && !R.paused && !R.waiting && chainWanted() && audio.getMode() !== 'chain') feedChain(false);
+    if (R && !R.paused && !R.waiting && chainWanted() && audio.getMode() !== 'chain') feedChain();
   };
   app.addEventListener('pointerdown', resume, { once: true });
 }

@@ -12,32 +12,25 @@ export const NOISES = {
 
 export const MASCOTS = {
   buho: {
-    name: 'Búho', theme: 'noche', themeName: 'Noche', themeColor: '#141B2D', noise: 'chill',
-    about: 'Tranquilo y nocturno. Ideal para estudiar de noche.'
+    name: 'Búho', theme: 'noche', themeName: 'Noche', themeColor: '#141B2D', noise: 'chill'
   },
   ballena: {
-    name: 'Ballena', theme: 'oceano', themeName: 'Océano (día)', themeColor: '#EAF6FB', noise: 'spa',
-    about: 'Alegre y relajada. Tema claro para el día.'
+    name: 'Ballena', theme: 'oceano', themeName: 'Océano (día)', themeColor: '#EAF6FB', noise: 'spa'
   },
   capibara: {
-    name: 'Capibara', theme: 'rio', themeName: 'Aguas termales', themeColor: '#EAF1E1', noise: 'spa',
-    about: 'La más zen de todas: se relaja en el agua tibia con su yuzu en la cabeza.'
+    name: 'Capibara', theme: 'rio', themeName: 'Aguas termales', themeColor: '#EAF1E1', noise: 'spa'
   },
   robot: {
-    name: 'Robot', theme: 'digital', themeName: 'Digital', themeColor: '#0B1020', noise: 'house',
-    about: 'Preciso y enérgico, entre circuitos y luces de neón.'
+    name: 'Robot', theme: 'digital', themeName: 'Digital', themeColor: '#0B1020', noise: 'house'
   },
   nino: {
-    name: 'Niño', theme: 'biblioteca', themeName: 'Biblioteca', themeColor: '#F5EBDD', noise: 'pop',
-    about: 'Estudia contigo entre libreros, con ánimo y buena energía.'
+    name: 'Niño', theme: 'biblioteca', themeName: 'Biblioteca', themeColor: '#F5EBDD', noise: 'pop'
   },
   nina: {
-    name: 'Niña', theme: 'lectura', themeName: 'Biblioteca (rosa)', themeColor: '#F7ECE8', noise: 'lofi',
-    about: 'Concentrada y tranquila, rodeada de libros.'
+    name: 'Niña', theme: 'lectura', themeName: 'Biblioteca (rosa)', themeColor: '#F7ECE8', noise: 'lofi'
   },
   castor: {
-    name: 'Castor', theme: 'bosque', themeName: 'Río del bosque', themeColor: '#EFE6D8', noise: 'piano',
-    about: 'Trabajador y constante: construye su presa tronco a tronco, como tú tus metas.'
+    name: 'Castor', theme: 'bosque', themeName: 'Río del bosque', themeColor: '#EFE6D8', noise: 'piano'
   }
 };
 

@@ -32,7 +32,7 @@ trae su escenario, sus colores y su música:
 
 ### 2. Elige cuánto tiempo
 
-- **Tiempo libre:** 10, 15, 30, 45 o 60 minutos, u **Otro** para elegir
+- **Tiempo definido:** 10, 15, 30, 45 o 60 minutos, u **Otro** para elegir
   cualquier tiempo (1 a 240 min).
 - **Sesión de estudio:** dices cuántas horas vas a estudiar y la app arma los
   bloques de enfoque y las pausas con un método probado:
@@ -44,8 +44,13 @@ trae su escenario, sus colores y su música:
 
 ### 3. Toca «Empezar»
 
-- Una **campana** suena al empezar, al pausar, en cada cambio de bloque y en la
-  alarma. Es siempre la misma.
+- Primero ves una **cuenta regresiva** de 5 segundos. Puedes cambiarla (de 1 a
+  60 s), quitarla, saltarla con «Empezar ya» o cancelar.
+- Una **campana** suena al empezar, al pausar, en cada cambio de bloque y al
+  terminar. Es siempre la misma.
+- Dos **alarmas previas**, con un sonido distinto, avisan cuando faltan 10 y 5
+  minutos para terminar la sesión. Puedes cambiar los minutos (de 1 a 60) o
+  apagarlas.
 - El tiempo **sigue contando aunque uses otras apps** o bloquees la pantalla.
 - Puedes poner **música de fondo** (opcional): piano tranquilo, lofi, chill,
   soft house, pop alegre o spa. Se genera en el propio dispositivo.
@@ -79,6 +84,7 @@ Cada opción tiene su propia pantalla, para que la pantalla principal quede
 limpia:
 
 - Tu nombre.
+- Cuenta regresiva y alarmas antes de terminar.
 - Avisos: notificaciones, vibración (Android), continuar solo al siguiente
   bloque y mantener la pantalla encendida.
 - Segundo plano.

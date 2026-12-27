@@ -11,6 +11,8 @@ export const DEFAULTS = {
   mode: 'libre',
   freeMin: 30,
   freeCustom: false,
+  countdown: 5, // segundos de cuenta regresiva al empezar (0 = sin cuenta)
+  warns: [{ on: true, min: 10 }, { on: true, min: 5 }], // alarmas antes de terminar la sesión
   sessionHours: 3,
   method: 'clasico',
   custom: { focus: 30, short: 5, long: 15, every: 4 },
@@ -29,7 +31,8 @@ export const DEFAULTS = {
 // Campos de configuración que se sincronizan con la cuenta de Google.
 export const SETTINGS_KEYS = [
   'onboarded', 'name', 'mascot', 'noise', 'volume', 'mode', 'freeMin', 'freeCustom',
-  'sessionHours', 'method', 'custom', 'vibrate', 'autoNext', 'keepAwake', 'bgAudio'
+  'sessionHours', 'method', 'custom', 'vibrate', 'autoNext', 'keepAwake', 'bgAudio',
+  'countdown', 'warns'
 ];
 
 const LEGACY_NOISE = { cafe: 'pop', elevador: 'pop', ambiente: 'pop', blanco: 'house', lluvia: 'lofi', marron: 'chill', olas: 'spa' };

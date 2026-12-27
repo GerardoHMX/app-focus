@@ -17,9 +17,9 @@ const bg = document.getElementById('bg-audio');
 const fx = document.getElementById('fx-audio');
 
 const cache = {};
-let chime = null;
+const chimes = {};
 let offset = 0;
-let mode = 'idle'; // idle | chain | ring | preview
+let mode = 'idle'; // idle | chain | count | ring | preview
 let noiseId = 'marron';
 let volume = 0.6;
 let endedCb = () => {};
@@ -28,7 +28,7 @@ let fxUrl = null;
 let previewTimer = null;
 
 bg.addEventListener('ended', () => {
-  if (mode === 'chain') endedCb();
+  if (mode === 'chain' || mode === 'count') endedCb();
   else if (mode !== 'idle') mode = 'idle';
 });
 
@@ -126,12 +126,19 @@ function generate(id) {
 
 const noiseBuf = (id) => (cache[id] ||= generate(id));
 
-// Campana: el mismo sonido para empezar, pausar y la alarma.
-function getChime() {
-  if (chime) return chime;
-  const len = Math.floor(SR * 1.9);
+// Notas de cada sonido: [frecuencia, segundo en que entra].
+// campana: empezar, pausar, cambio de bloque y final.
+// aviso: falta poco para terminar (distinto, para no confundirlo con el final).
+const BELLS = {
+  campana: { secs: 1.9, notes: [[1046.5, 0], [1318.5, 0.16], [1568, 0.32]] },
+  aviso: { secs: 2.6, notes: [[1318.5, 0], [987.8, 0.22], [1318.5, 0.8], [987.8, 1.02]] }
+};
+
+function getChime(id = 'campana') {
+  if (chimes[id]) return chimes[id];
+  const { secs, notes } = BELLS[id];
+  const len = Math.floor(SR * secs);
   const out = new Float32Array(len);
-  const notes = [[1046.5, 0], [1318.5, 0.16], [1568, 0.32]];
   const partials = [[1, 1], [2, 0.42], [3.01, 0.22], [4.2, 0.1]];
   for (const [f, start] of notes) {
     const s0 = Math.floor(start * SR);
@@ -146,7 +153,7 @@ function getChime() {
   let peak = 0;
   for (let i = 0; i < len; i++) peak = Math.max(peak, Math.abs(out[i]));
   for (let i = 0; i < len; i++) out[i] *= CHIME_PEAK / peak;
-  return (chime = out);
+  return (chimes[id] = out);
 }
 
 // WAV estéreo de 16 bits.
@@ -180,8 +187,8 @@ function playOn(el, L, R, isBg) {
 // Con el ruido de fondo: ruido (≤0.42) + campana (≤0.55) nunca pasan de 1.0.
 const chimeGain = () => Math.min(1, Math.max(0.5, volume));
 
-// Segmento de ruido de `seconds` segundos; con campana al inicio si se pide.
-export function playSegment(seconds, withChime) {
+// Segmento de ruido de `seconds` segundos; `bell` ('campana' o 'aviso') suena al inicio.
+export function playSegment(seconds, bell) {
   clearTimeout(previewTimer);
   const base = noiseBuf(noiseId);
   const len = base.L.length;
@@ -195,8 +202,8 @@ export function playSegment(seconds, withChime) {
     R[i] = base.R[j] * g;
   }
   offset = (offset + ns) % len;
-  if (withChime) {
-    const c = getChime();
+  if (bell) {
+    const c = getChime(bell);
     const cg = chimeGain();
     for (let i = 0; i < Math.min(c.length, ns); i++) { L[i] += c[i] * cg; R[i] += c[i] * cg; }
   }
@@ -219,9 +226,31 @@ export function ring(times = 3) {
   playOn(bg, out, out, true);
 }
 
-// Campana corta sin tocar el audio de fondo.
-export function blip() {
-  const c = getChime();
+// Cuenta regresiva: un tic por segundo (los 3 últimos, más agudos).
+// Es un solo audio que termina justo al empezar, así también cuenta en segundo plano.
+export function countdown(seconds) {
+  clearTimeout(previewTimer);
+  const ns = Math.round(seconds * SR);
+  const out = new Float32Array(ns);
+  const tick = Math.floor(SR * 0.12);
+  const g = chimeGain() * 0.5;
+  for (let s = 0; s < seconds; s++) {
+    const f = seconds - s <= 3 ? 880 : 587.3;
+    for (let i = 0; i < tick; i++) {
+      const t = i / SR;
+      out[s * SR + i] = Math.sin(TAU * f * t) * Math.exp(-t * 35) * Math.min(1, t * 400) * g;
+    }
+  }
+  mode = 'count';
+  playOn(bg, out, out, true);
+  // Este toque también habilita el otro reproductor (iPhone lo exige).
+  const quiet = new Float32Array(Math.floor(SR * 0.05));
+  playOn(fx, quiet, quiet, false);
+}
+
+// Sonido corto sin tocar el audio de fondo.
+export function blip(bell = 'campana') {
+  const c = getChime(bell);
   const cg = chimeGain() / CHIME_PEAK * 0.85;
   const out = new Float32Array(c.length);
   for (let i = 0; i < c.length; i++) out[i] = c[i] * cg;
@@ -254,5 +283,5 @@ export function stop() {
 
 // Prepara los sonidos con anticipación para que el primer toque sea rápido.
 export function warm(id) {
-  setTimeout(() => { getChime(); noiseBuf(id || noiseId); }, 50);
+  setTimeout(() => { getChime(); getChime('aviso'); noiseBuf(id || noiseId); }, 50);
 }
