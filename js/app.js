@@ -7,7 +7,10 @@ import {
   MASCOTS, NOISES, UNLOCKS, PROPS, ACTIVITIES, mascotSVG, sceneSVG, nextActivity, FOCUS_MSGS, IDLE_MSGS
 } from './mascots.js';
 import { summary, UNITS } from './stats.js';
-import { CLOCK_COLORS, clockSVG, clockTheme, piePath, validColor } from './clock.js';
+import { NAME_MAX, activeProjects, projectOf, saveProject, removeProject, goalProgress } from './projects.js';
+import { CLOCK_COLORS, clockSVG, clockTheme, validColor } from './clock.js';
+import { FACES, DIGITS, timeHTML, setTime, timeInside, faceHTML, updateFace, applyLook } from './faces.js';
+import { t, setLang, lang, LANGS } from './i18n.js';
 import * as audio from './audio.js';
 import * as sync from './sync.js';
 
@@ -19,7 +22,9 @@ let lastRun = null;
 let stack = [];
 let screen = 'home';
 let hopNext = false;
-let view = { unit: 'semana', off: 0, all: false }; // periodo visible en Progreso
+let view = { unit: 'semana', off: 0, all: false, by: 'projects' }; // periodo visible en Progreso
+let projectHit = ''; // mensaje si se cumplió la meta del proyecto
+let draft = null; // proyecto que se está creando o cambiando
 let goalHit = false; // se cumplió la meta diaria en esta sesión
 let deferredInstall = null;
 let wakeLock = null;
@@ -27,10 +32,10 @@ let confirmReset = false;
 let syncMsg = '';
 let copied = false;
 const idleMsg = IDLE_MSGS[Math.floor(Math.random() * IDLE_MSGS.length)];
+setLang(S.lang);
 
 const app = document.getElementById('app');
 const live = document.getElementById('live');
-const RING_C = 2 * Math.PI * 118;
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -64,6 +69,9 @@ const I = {
   copy: ic('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 012-2h10"/>'),
   mail: ic('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>'),
   chat: ic('<path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z"/>'),
+  eye: ic('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+  globe: ic('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>'),
+  folder: ic('<path d="M3 6a2 2 0 012-2h4l2 3h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>'),
   shuffle: ic('<path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>')
 };
 
@@ -71,6 +79,20 @@ const I = {
 const lvlNow = () => levelInfo(totalFocus(S)).lvl;
 const noPet = () => S.mascot === 'ninguna';
 const cssVars = (o) => Object.entries(o).map(([k, v]) => `${k}:${v}`).join(';');
+
+// Vista elegida; sin elección, el reloj de sectores acompaña a "Solo reloj".
+const faceNow = () => (FACES[S.face] ? S.face : noPet() ? 'sectores' : 'anillo');
+const digitsNow = () => (DIGITS[S.digits] ? S.digits : 'clasico');
+const timeInFace = () => timeInside(faceNow(), !noPet());
+
+function face(left, ms, cls = 'idle', prop = '') {
+  return faceHTML(faceNow(), {
+    left,
+    pet: noPet() ? '' : mascotHTML(cls, prop),
+    scene: noPet() ? '' : sceneSVG(S.mascot),
+    time: timeInFace() ? timeHTML(digitsNow(), fmt(ms)) : ''
+  });
+}
 
 // Mascota con su escenario, o solo el reloj.
 const stageHTML = (cls, left = 1) => (noPet()
@@ -82,7 +104,7 @@ const mascotHTML = (cls = 'idle', prop = '') =>
 
 function greeting() {
   const h = new Date().getHours();
-  return h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
+  return t(h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches');
 }
 
 function fmt(ms) {
@@ -113,17 +135,17 @@ const pendingWarns = () => S.warns
 
 function warnsLabel() {
   const mins = [...new Set(S.warns.filter((w) => w.on).map((w) => w.min))].sort((a, b) => b - a);
-  return mins.length ? `Alarma ${mins.join(' y ')} min antes` : 'Sin alarmas previas';
+  return mins.length ? t('Alarma {n} min antes', { n: mins.join(t(' y ')) }) : t('Sin alarmas previas');
 }
-const countLabel = () => (S.countdown ? `Cuenta de ${S.countdown} s` : 'Sin cuenta regresiva');
+const countLabel = () => (S.countdown ? t('Cuenta de {n} s', { n: S.countdown }) : t('Sin cuenta regresiva'));
 
 function phaseTitle() {
   const ph = phase();
   if (!ph) return '';
   if (ph.type === 'focus') {
-    return R.kind === 'sesion' ? `Enfoque · bloque ${focusIndex()} de ${focusCount()}` : 'Enfoque';
+    return R.kind === 'sesion' ? t('Enfoque · bloque {a} de {b}', { a: focusIndex(), b: focusCount() }) : t('Enfoque');
   }
-  return ph.type === 'long' ? 'Pausa larga' : 'Pausa';
+  return t(ph.type === 'long' ? 'Pausa larga' : 'Pausa');
 }
 
 function applyTheme() {
@@ -132,6 +154,7 @@ function applyTheme() {
   document.body.style.cssText = noPet() ? cssVars(clockTheme(S.clockBg)) : '';
   document.querySelector('meta[name="theme-color"]').content = noPet() ? validColor(S.clockBg) : m.themeColor;
   audio.configure({ noise: S.noise, vol: S.volume / 100 });
+  setLang(S.lang);
 }
 
 // ---------- Navegación ----------
@@ -153,7 +176,7 @@ function home() {
 
 // ---------- Pantallas ----------
 const bar = (title) =>
-  `<header class="bar"><button class="icon-btn" data-a="back" aria-label="Volver">${I.back}</button><h1 tabindex="-1">${title}</h1></header>`;
+  `<header class="bar"><button class="icon-btn" data-a="back" aria-label="${t('Volver')}">${I.back}</button><h1 tabindex="-1">${title}</h1></header>`;
 
 const toggle = (k, label, hint = '') =>
   `<button class="row" role="switch" aria-checked="${!!S[k]}" data-a="toggle" data-v="${k}">
@@ -169,15 +192,29 @@ function petCards() {
   return Object.entries(MASCOTS).map(([id, m]) => `
     <button class="pet ${S.mascot === id ? 'sel' : ''}" data-theme="${m.theme}" ${id === 'ninguna' ? `style="${cssVars(clockTheme(S.clockBg))}"` : ''} data-a="pet" data-v="${id}" aria-pressed="${S.mascot === id}">
       <span class="pet-art">${id === 'ninguna' ? clockSVG(0.75) : mascotSVG(id, lvlNow())}</span>
-      <strong>${m.name}</strong>
+      <strong>${t(m.name)}</strong>
     </button>`).join('');
+}
+
+// Cada proyecto con el avance de su meta; al tocarlo se edita.
+function projectRows() {
+  const list = activeProjects(S);
+  if (!list.length) return `<p class="muted">${t('Crea un proyecto, ponle una meta de horas y elígelo antes de empezar.')}</p>`;
+  return list.map((p) => {
+    const g = goalProgress(S, p);
+    const per = t(p.per === 'semana' ? 'esta semana' : 'en total');
+    return `<button class="task-row project-row" data-a="project-edit" data-v="${p.id}">
+      <span><strong>${esc(p.name)}</strong><small class="muted">${p.goal ? t('{a} de {b} {p}', { a: fmtDur(g.min), b: fmtDur(p.goal), p: per }) : `${fmtDur(g.min)} ${per}`}</small></span>
+      <strong>${!p.goal ? '' : g.done ? `✓ ${t('Cumplida')}` : `${Math.floor(g.pct * 100)}%`}</strong>
+      ${p.goal ? `<span class="share" aria-hidden="true"><span style="width:${Math.min(100, g.pct * 100)}%"></span></span>` : ''}</button>`;
+  }).join('');
 }
 
 function swatches() {
   const own = !CLOCK_COLORS.some(([c]) => c === S.clockBg);
-  return `<div class="swatches" role="group" aria-label="Color de fondo">${CLOCK_COLORS.map(([c, n]) => `
-      <button class="swatch ${S.clockBg === c ? 'sel' : ''}" style="background:${c}" data-a="clock-color" data-v="${c}" aria-label="${n}" aria-pressed="${S.clockBg === c}"></button>`).join('')}
-      <label class="swatch any ${own ? 'sel' : ''}" title="Otro color"><input type="color" data-f="clock" value="${validColor(S.clockBg)}" aria-label="Elegir otro color"></label>
+  return `<div class="swatches" role="group" aria-label="${t('Color de fondo')}">${CLOCK_COLORS.map(([c, n]) => `
+      <button class="swatch ${S.clockBg === c ? 'sel' : ''}" style="background:${c}" data-a="clock-color" data-v="${c}" aria-label="${t(n)}" aria-pressed="${S.clockBg === c}"></button>`).join('')}
+      <label class="swatch any ${own ? 'sel' : ''}" title="${t('Otro color')}"><input type="color" data-f="clock" value="${validColor(S.clockBg)}" aria-label="${t('Elegir otro color')}"></label>
     </div>`;
 }
 
@@ -185,12 +222,15 @@ function swatches() {
 function petPicker() {
   const m = MASCOTS[S.mascot] || MASCOTS.buho;
   return `<div class="pets">${petCards()}</div>
-    ${noPet() ? swatches() : `<p class="muted center-text">${m.themeName} · ${NOISES[m.noise]}</p>`}`;
+    ${noPet() ? swatches() : `<p class="muted center-text">${t(m.themeName)} · ${t(NOISES[m.noise])}</p>`}`;
 }
+
+const alarmPicker = () => `<div class="chips three">${Object.entries(audio.ALARMS).map(([id, n]) => `
+  <button class="chip ${S.alarm === id ? 'sel' : ''}" aria-pressed="${S.alarm === id}" data-a="alarm" data-v="${id}">${t(n)}</button>`).join('')}</div>`;
 
 function startBtn() {
   const min = S.mode === 'libre' ? S.freeMin : planMin(makePlan('sesion'));
-  return `<button class="btn primary big start" data-a="start">${I.play}<span>Empezar · ${fmtDur(min)}</span></button>`;
+  return `<button class="btn primary big start" data-a="start">${I.play}<span>${t('Empezar')} · ${fmtDur(min)}</span></button>`;
 }
 
 // Enlace para compartir: la dirección de la app, sin parámetros.
@@ -218,15 +258,16 @@ const SCREENS = {
   onboard: () => `
     <div class="screen center duo">
       <div class="col-a">
+      <div class="lang-pick" role="group" aria-label="${t('Idioma')}">${Object.entries(LANGS).map(([id, n]) => `<button lang="${id}" data-a="lang" data-v="${id}" aria-pressed="${lang() === id}">${n}</button>`).join('')}</div>
       <div class="stage small">${noPet() ? clockSVG(0.75) : mascotHTML('idle')}</div>
-      <h1 class="title" tabindex="-1">Te damos la bienvenida a Búho Focus</h1>
-      <p class="muted">Tu compañero para estudiar con pausas sanas.</p>
-      <label class="field"><span>¿Cómo te llamas? <small id="cnt">${S.name.length}/12</small></span>
-        <input data-f="name" maxlength="12" value="${esc(S.name)}" placeholder="Tu nombre" autocomplete="given-name"></label>
+      <h1 class="title" tabindex="-1">${t('Te damos la bienvenida a Búho Focus')}</h1>
+      <p class="muted">${t('Tu compañero para estudiar con pausas sanas.')}</p>
+      <label class="field"><span>${t('¿Cómo te llamas?')} <small id="cnt">${S.name.length}/12</small></span>
+        <input data-f="name" maxlength="12" value="${esc(S.name)}" placeholder="${t('Tu nombre')}" autocomplete="given-name"></label>
       </div><div class="col-b">
-      <p class="label">Elige tu mascota o solo el reloj</p>
+      <p class="label">${t('Elige tu mascota o solo el reloj')}</p>
       ${petPicker()}
-      <div class="sticky-cta"><button class="btn primary big" data-a="finish-onboard">Comenzar</button></div>
+      <div class="sticky-cta"><button class="btn primary big" data-a="finish-onboard">${t('Comenzar')}</button></div>
       </div>
     </div>`,
 
@@ -242,40 +283,46 @@ const SCREENS = {
     return `
     <div class="screen home">
       <header class="top">
-        <div><p class="muted">${greeting()},</p><h1 tabindex="-1">${esc(S.name || 'amigo')}</h1></div>
-        <button class="lvl" data-a="go" data-v="progreso" aria-label="Nivel ${lv.lvl}, ver progreso">Nv ${lv.lvl}</button>
+        <div><p class="muted">${greeting()},</p><h1 tabindex="-1">${esc(S.name || t('amigo'))}</h1></div>
+        <button class="lvl" data-a="go" data-v="progreso" aria-label="${t('Nivel {n}, ver progreso', { n: lv.lvl })}">${t('Nv')} ${lv.lvl}</button>
       </header>
       <div class="controls">
-      <div class="seg" role="group" aria-label="Modo">
-        <button data-a="mode" data-v="libre" aria-pressed="${S.mode === 'libre'}">Tiempo definido</button>
-        <button data-a="mode" data-v="sesion" aria-pressed="${S.mode === 'sesion'}">Sesión de estudio</button>
+      <div class="seg" role="group" aria-label="${t('Modo')}">
+        <button data-a="mode" data-v="libre" aria-pressed="${S.mode === 'libre'}">${t('Tiempo definido')}</button>
+        <button data-a="mode" data-v="sesion" aria-pressed="${S.mode === 'sesion'}">${t('Sesión de estudio')}</button>
       </div>
       ${S.mode === 'libre' ? `
-        <div class="chips" aria-label="Minutos">${presets}
-          <button class="chip dashed ${S.freeCustom ? 'sel' : ''}" aria-pressed="${S.freeCustom}" data-a="go" data-v="custom">${S.freeCustom ? S.freeMin : 'Otro'}</button>
+        <div class="chips" aria-label="${t('Minutos')}">${presets}
+          <button class="chip dashed ${S.freeCustom ? 'sel' : ''}" aria-pressed="${S.freeCustom}" data-a="go" data-v="custom">${S.freeCustom ? S.freeMin : t('Otro')}</button>
         </div>` : `
         <button class="summary" data-a="go" data-v="sesion">
-          <span><strong>${fmtDur(S.sessionHours * 60)} · ${m.name}</strong>
-          <small>${sum.blocks} bloques de ${m.focus} min · pausas de ${m.short} y ${m.long} min</small></span>
-          <span class="link-like">Cambiar</span>
+          <span><strong>${fmtDur(S.sessionHours * 60)} · ${t(m.name)}</strong>
+          <small>${t('{n} bloques de {f} min · pausas de {s} y {l} min', { n: sum.blocks, f: m.focus, s: m.short, l: m.long })}</small></span>
+          <span class="link-like">${t('Cambiar')}</span>
         </button>`}
-      <input class="task-input" data-f="task" maxlength="40" list="recent-tasks" value="${esc(S.task)}" placeholder="Nombre de la actividad (opcional)" aria-label="Nombre de la actividad, opcional" autocomplete="off" enterkeyhint="done">
-      <datalist id="recent-tasks">${recentTasks().map((t) => `<option value="${esc(t)}"></option>`).join('')}</datalist>
+      <div class="what">
+      <input class="task-input" data-f="task" maxlength="40" list="recent-tasks" value="${esc(S.task)}" placeholder="${t('Actividad (opcional)')}" aria-label="${t('Nombre de la actividad, opcional')}" autocomplete="off" enterkeyhint="done">
+      <datalist id="recent-tasks">${recentTasks().map((k) => `<option value="${esc(k)}"></option>`).join('')}</datalist>
+      <span class="project-pick ${S.project ? 'on' : ''}">${I.folder}<select data-f="project" aria-label="${t('Proyecto')}">
+        <option value="">${t(S.project ? 'Sin proyecto' : 'Proyecto')}</option>
+        ${activeProjects(S).map((p) => `<option value="${p.id}" ${S.project === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+        <option value="+">${t('+ Nuevo proyecto')}</option></select></span>
+      </div>
       ${startBtn()}
       <button class="btn link timer-link" data-a="go" data-v="tiempo">${I.timer}<span>${countLabel()} · ${warnsLabel()}</span></button>
       </div>
       <section class="stage">
-        ${noPet() ? '' : `<p class="bubble">${idleMsg}</p>`}
+        ${noPet() ? '' : `<p class="bubble">${t(idleMsg)}</p>`}
         ${stageHTML('idle')}
       </section>
-      <nav class="dock" aria-label="Opciones">
-        <button data-a="go" data-v="mascota">${I.pet}<span>Mascota</span></button>
-        <button data-a="go" data-v="sesion">${I.plan}<span>Sesión</span></button>
-        <button data-a="go" data-v="sonido">${I.sound}<span>Sonido</span></button>
-        <button data-a="go" data-v="progreso">${I.stats}<span>Progreso</span></button>
-        <button data-a="go" data-v="ajustes">${I.gear}<span>Ajustes</span></button>
+      <nav class="dock" aria-label="${t('Opciones')}">
+        <button data-a="go" data-v="mascota">${I.pet}<span>${t('Mascota')}</span></button>
+        <button data-a="go" data-v="sesion">${I.plan}<span>${t('Sesión')}</span></button>
+        <button data-a="go" data-v="sonido">${I.sound}<span>${t('Sonido')}</span></button>
+        <button data-a="go" data-v="progreso">${I.stats}<span>${t('Progreso')}</span></button>
+        <button data-a="go" data-v="ajustes">${I.gear}<span>${t('Ajustes')}</span></button>
       </nav>
-      <button class="btn link opinar" data-a="opinar">Opinar sobre la app</button>
+      <button class="btn link opinar" data-a="opinar">${t('Opinar sobre la app')}</button>
     </div>`;
   },
 
@@ -283,11 +330,11 @@ const SCREENS = {
     <div class="screen center duo">
       <section class="stage">${stageHTML('idle')}</section>
       <div class="col-b">
-      <h1 class="title" tabindex="-1">Prepárate, ${esc(S.name || 'amigo')}</h1>
-      <p class="time count" id="count" role="timer">${countLeft()}</p>
-      <p class="muted">Tu sesión de ${fmtDur(planMin(C.plan))} está por comenzar.</p>
-      <button class="btn primary big" data-a="count-now">Empezar ya</button>
-      <button class="btn" data-a="count-cancel">Cancelar</button>
+      <h1 class="title" tabindex="-1">${t('Prepárate,')} ${esc(S.name || t('amigo'))}</h1>
+      ${timeHTML(digitsNow(), String(countLeft()), 'count', 'count')}
+      <p class="muted">${t('Tu sesión de {n} está por comenzar.', { n: fmtDur(planMin(C.plan)) })}</p>
+      <button class="btn primary big" data-a="count-now">${t('Empezar ya')}</button>
+      <button class="btn" data-a="count-cancel">${t('Cancelar')}</button>
       </div>
     </div>`,
 
@@ -299,128 +346,125 @@ const SCREENS = {
     const cls = R.waiting ? 'idle' : isBreak ? `act act-${act}` : (R.paused ? 'idle' : 'focus');
     const prop = isBreak ? PROPS[act] : (R.paused || R.waiting ? '' : PROPS.libro);
     const msg = noPet()
-      ? (R.waiting ? (isBreak ? `Hora de la pausa: ${ACTIVITIES[act].label.toLowerCase()}.` : 'Pausa terminada.')
-        : R.paused ? 'En pausa' : notice ? notice.text : isBreak ? ACTIVITIES[act].label : '')
+      ? (R.waiting ? (isBreak ? t('Hora de la pausa: {a}.', { a: t(ACTIVITIES[act].label).toLowerCase() }) : t('Pausa terminada.'))
+        : R.paused ? t('En pausa') : notice ? notice.text : isBreak ? t(ACTIVITIES[act].label) : '')
       : R.waiting
-      ? (isBreak ? `¡Hora de la pausa! Voy a: ${ACTIVITIES[act].label.toLowerCase()}.` : '¡Pausa terminada! ¿Seguimos?')
-      : R.paused ? 'En pausa. Aquí te espero.'
+      ? (isBreak ? t('¡Hora de la pausa! Voy a: {a}.', { a: t(ACTIVITIES[act].label).toLowerCase() }) : t('¡Pausa terminada! ¿Seguimos?'))
+      : R.paused ? t('En pausa. Aquí te espero.')
       : notice ? notice.text
-      : isBreak ? ACTIVITIES[act].msg
-      : FOCUS_MSGS[R.idx % FOCUS_MSGS.length];
+      : isBreak ? t(ACTIVITIES[act].msg)
+      : t(FOCUS_MSGS[R.idx % FOCUS_MSGS.length]);
     const nx = R.plan[R.idx + 1];
-    const nextTxt = nx ? `Sigue: ${nx.type === 'focus' ? 'enfoque' : nx.type === 'long' ? 'pausa larga' : 'pausa'} de ${nx.min} min` : 'Último bloque';
-    const mainBtn = R.waiting ? (isBreak ? 'Comenzar pausa' : 'Comenzar bloque') : R.paused ? 'Reanudar' : 'Pausar';
+    const nextTxt = nx ? t(nx.type === 'focus' ? 'Sigue: enfoque de {n} min' : nx.type === 'long' ? 'Sigue: pausa larga de {n} min' : 'Sigue: pausa de {n} min', { n: nx.min }) : t('Último bloque');
+    const mainBtn = t(R.waiting ? (isBreak ? 'Comenzar pausa' : 'Comenzar bloque') : R.paused ? 'Reanudar' : 'Pausar');
     return `
     <div class="screen run ${isBreak ? 'is-break' : ''}">
       <header class="top">
-        <p class="phase">${phaseTitle()}${!isBreak && R.task ? ` · ${esc(R.task)}` : ''}</p>
-        <button class="icon-btn" data-a="minimal" aria-label="Modo mínimo">${I.minimal}</button>
+        <p class="phase">${phaseTitle()}${isBreak ? '' : [projectOf(S, R.project)?.name, R.task].filter(Boolean).map((x) => ` · ${esc(x)}`).join('')}</p>
+        <button class="icon-btn" data-a="minimal" aria-label="${t('Modo mínimo')}">${I.minimal}</button>
       </header>
-      ${noPet() ? `<section class="stage ring-stage">${clockSVG(remainingMs() / (ph.min * 60000))}</section>` : `<section class="stage ring-stage">
-        <svg class="ring" viewBox="0 0 260 260" aria-hidden="true">
-          <circle cx="130" cy="130" r="118" class="track"/>
-          <circle id="ring" cx="130" cy="130" r="118" class="prog" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C}" transform="rotate(-90 130 130)"/>
-        </svg>
-        <div class="scene-round">${sceneSVG(S.mascot)}</div>
-        <div class="stage-art">${mascotHTML(cls, prop)}</div>
-      </section>`}
+      ${face(remainingMs() / (ph.min * 60000), remainingMs(), cls, prop)}
       <div class="panel">
       ${msg ? `<p class="bubble">${msg}</p>` : ''}
-      <p class="time" id="time" role="timer">${fmt(remainingMs())}</p>
+      ${timeInFace() ? '' : timeHTML(digitsNow(), fmt(remainingMs()))}
       <p class="muted center-text">${nextTxt}</p>
       <div class="run-tools">
-        <button class="chip" data-a="go" data-v="sonido">${I.sound}<span>${NOISES[S.noise]}</span></button>
-        ${noPet() ? `<button class="chip" data-a="go" data-v="color"><span class="dot" aria-hidden="true"></span><span>Color</span></button>` : ''}
-        ${isBreak ? `<button class="chip" data-a="other-act">${I.shuffle}<span>Otra actividad</span></button>` : ''}
-        ${isBreak && !R.waiting ? `<button class="chip" data-a="skip">Saltar pausa</button>` : ''}
+        <button class="chip" data-a="go" data-v="sonido">${I.sound}<span>${t(NOISES[S.noise])}</span></button>
+        <button class="chip" data-a="go" data-v="vista">${I.eye}<span>${t('Vista')}</span></button>
+        ${isBreak ? `<button class="chip" data-a="other-act">${I.shuffle}<span>${t('Otra actividad')}</span></button>` : ''}
+        ${isBreak && !R.waiting ? `<button class="chip" data-a="skip">${t('Saltar pausa')}</button>` : ''}
       </div>
       <div class="actions">
         <button class="btn primary" data-a="toggle-pause">${mainBtn}</button>
-        <button class="btn" data-a="end">Terminar</button>
+        <button class="btn" data-a="end">${t('Terminar')}</button>
       </div>
-      <button class="btn link" data-a="restart">${I.refresh}<span>Volver a empezar desde el inicio</span></button>
+      <button class="btn link" data-a="restart">${I.refresh}<span>${t('Volver a empezar desde el inicio')}</span></button>
       </div>
     </div>`;
   },
 
   minimal: () => `
-    <button class="minimal" data-a="exit-minimal" aria-label="Salir del modo mínimo">
+    <button class="minimal" data-a="exit-minimal" aria-label="${t('Salir del modo mínimo')}">
       <span class="phase">${phaseTitle()}</span>
-      <span class="time" id="time">${fmt(remainingMs())}</span>
-      <small>Toca para volver</small>
+      ${timeHTML(digitsNow(), fmt(remainingMs()))}
+      <small>${t('Toca para volver')}</small>
     </button>`,
 
   alarm: () => {
     const lr = lastRun || { kind: 'libre', plan: [{ type: 'focus', min: S.freeMin }] };
     const sum = planSummary(lr.plan);
     const txt = lr.kind === 'libre'
-      ? `Completaste ${fmtDur(sum.focusMin)} de enfoque.`
-      : `¡Terminaste tu sesión! ${fmtDur(sum.focusMin)} de enfoque en ${sum.blocks} bloques.`;
+      ? t('Completaste {n} de enfoque.', { n: fmtDur(sum.focusMin) })
+      : t('¡Terminaste tu sesión! {n} de enfoque en {b} bloques.', { n: fmtDur(sum.focusMin), b: sum.blocks });
     return `
     <div class="screen center alarm duo">
       <section class="stage">${stageHTML('jump', 0)}</section>
       <div class="col-b">
-      <h1 class="title" tabindex="-1">¡Tiempo, ${esc(S.name || 'amigo')}!</h1>
+      <h1 class="title" tabindex="-1">${t('¡Tiempo,')} ${esc(S.name || t('amigo'))}!</h1>
       <p class="muted">${txt}</p>
-      ${goalHit ? `<p class="bubble">¡Cumpliste tu meta de hoy: ${fmtDur(S.goal)}!</p>` : ''}
-      <button class="btn primary big" data-a="choose-again">Elegir otro tiempo</button>
-      <button class="btn" data-a="repeat">${lr.kind === 'libre' ? `Repetir ${lr.plan[0].min} min` : 'Repetir la sesión'}</button>
-      <button class="btn link" data-a="choose-again">Terminar</button>
+      ${projectHit ? `<p class="bubble">${esc(projectHit)}</p>` : ''}
+      ${goalHit ? `<p class="bubble">${goalMsg()}</p>` : ''}
+      <button class="btn primary big" data-a="choose-again">${t('Elegir otro tiempo')}</button>
+      <button class="btn" data-a="repeat">${lr.kind === 'libre' ? t('Repetir {n} min', { n: lr.plan[0].min }) : t('Repetir la sesión')}</button>
+      <button class="btn link" data-a="choose-again">${t('Terminar')}</button>
       </div>
     </div>`;
   },
 
   custom: () => `
-    ${bar('Tiempo personalizado')}
+    ${bar(t('Tiempo personalizado'))}
     <div class="sub">
-      <p class="muted">Escribe cuántos minutos quieres enfocarte (1 a 240).</p>
+      <p class="muted">${t('Escribe cuántos minutos quieres enfocarte (1 a 240).')}</p>
       <div class="stepper big">
-        <button class="icon-btn" data-a="cmin" data-v="-5" aria-label="Menos 5 minutos">−</button>
-        <input id="cmin" type="number" inputmode="numeric" min="1" max="240" value="${S.freeMin}" aria-label="Minutos">
-        <button class="icon-btn" data-a="cmin" data-v="5" aria-label="Más 5 minutos">+</button>
+        <button class="icon-btn" data-a="cmin" data-v="-5" aria-label="${t('Menos 5 minutos')}">−</button>
+        <input id="cmin" type="number" inputmode="numeric" min="1" max="240" value="${S.freeMin}" aria-label="${t('Minutos')}">
+        <button class="icon-btn" data-a="cmin" data-v="5" aria-label="${t('Más 5 minutos')}">+</button>
       </div>
-      <button class="btn primary big" data-a="custom-save">Usar este tiempo</button>
+      <button class="btn primary big" data-a="custom-save">${t('Usar este tiempo')}</button>
     </div>`,
 
   tiempo: () => {
     const step = (a, i, v, label, dis) =>
       `<button class="icon-btn" data-a="${a}" data-i="${i}" data-v="${v}" aria-label="${label}" ${dis ? 'disabled' : ''}>${v < 0 ? '−' : '+'}</button>`;
     return `
-    ${bar('Cuenta y alarmas')}
+    ${bar(t('Cuenta y alarmas'))}
     <div class="sub">
-      <p class="label">Cuenta regresiva al empezar</p>
+      <p class="label">${t('Cuenta regresiva al empezar')}</p>
       <div class="chips four">${[0, 3, 5, 10].map((s) => `
-        <button class="chip ${S.countdown === s ? 'sel' : ''}" aria-pressed="${S.countdown === s}" data-a="count-set" data-v="${s}">${s ? `${s} s` : 'Sin'}</button>`).join('')}</div>
-      <div class="stepper-row card"><span><strong>Segundos</strong></span>
+        <button class="chip ${S.countdown === s ? 'sel' : ''}" aria-pressed="${S.countdown === s}" data-a="count-set" data-v="${s}">${s ? `${s} s` : t('Sin')}</button>`).join('')}</div>
+      <div class="stepper-row card"><span><strong>${t('Segundos')}</strong></span>
         <div class="stepper">
-          ${step('count-step', 0, -1, 'Un segundo menos', S.countdown <= 0)}
+          ${step('count-step', 0, -1, t('Un segundo menos'), S.countdown <= 0)}
           <output>${S.countdown} s</output>
-          ${step('count-step', 0, 1, 'Un segundo más', S.countdown >= 60)}
+          ${step('count-step', 0, 1, t('Un segundo más'), S.countdown >= 60)}
         </div></div>
-      <p class="label">Alarmas antes de terminar la sesión</p>
+      <p class="label">${t('Alarmas antes de terminar la sesión')}</p>
       ${S.warns.map((w, i) => `
       <div class="card">
         <button class="row plain" role="switch" aria-checked="${w.on}" data-a="warn-toggle" data-v="${i}">
-          <span class="row-text"><strong>Alarma ${i + 1}</strong><small>${w.on ? `Suena cuando faltan ${w.min} min` : 'Desactivada'}</small></span>
+          <span class="row-text"><strong>${t('Alarma')} ${i + 1}</strong><small>${w.on ? t('Suena cuando faltan {n} min', { n: w.min }) : t('Desactivada')}</small></span>
           <span class="switch" aria-hidden="true"><span></span></span>
         </button>
         ${w.on ? `<div class="stepper center">
-          ${step('warn-step', i, -1, `Alarma ${i + 1}: un minuto menos`, w.min <= 1)}
+          ${step('warn-step', i, -1, `${t('Alarma')} ${i + 1}: ${t('un minuto menos')}`, w.min <= 1)}
           <output>${w.min} min</output>
-          ${step('warn-step', i, 1, `Alarma ${i + 1}: un minuto más`, w.min >= 60)}
+          ${step('warn-step', i, 1, `${t('Alarma')} ${i + 1}: ${t('un minuto más')}`, w.min >= 60)}
         </div>` : ''}
       </div>`).join('')}
-      <button class="btn" data-a="test-warn">${I.play}<span>Probar alarma</span></button>
-      <p class="muted">En una sesión de estudio cuentan para el final de toda la sesión, no de cada bloque. Si la sesión dura lo mismo o menos que la alarma, no suena.</p>
-      <button class="btn primary big" data-a="back">Listo</button>
+      <button class="btn" data-a="test-warn">${I.play}<span>${t('Probar aviso')}</span></button>
+      <p class="muted">${t('En una sesión de estudio cuentan para el final de toda la sesión, no de cada bloque. Si la sesión dura lo mismo o menos que la alarma, no suena.')}</p>
+      <p class="label">${t('Sonido de la alarma al terminar')}</p>
+      ${alarmPicker()}
+      <button class="btn primary big" data-a="back">${t('Listo')}</button>
     </div>`;
   },
 
   mascota: () => `
-    ${bar('Mascota o reloj')}
+    ${bar(t('Mascota o reloj'))}
     <div class="sub picker duo">
       <section class="stage">${stageHTML('idle', 0.75)}</section>
       <div class="col-b">${petPicker()}
+      <button class="btn link" data-a="go" data-v="vista">${I.eye}<span>${t('Reloj y avance')}</span></button>
       <div class="sticky-cta">${startBtn()}</div></div>
     </div>`,
 
@@ -432,48 +476,50 @@ const SCREENS = {
     const cust = (k, label, step, min, max) => `
       <div class="stepper-row"><span>${label}</span>
         <div class="stepper">
-          <button class="icon-btn" data-a="cust" data-k="${k}" data-v="${-step}" data-min="${min}" data-max="${max}" aria-label="Menos">−</button>
+          <button class="icon-btn" data-a="cust" data-k="${k}" data-v="${-step}" data-min="${min}" data-max="${max}" aria-label="${t('Menos')}">−</button>
           <output>${S.custom[k]}${k === 'every' ? '' : ' min'}</output>
-          <button class="icon-btn" data-a="cust" data-k="${k}" data-v="${step}" data-min="${min}" data-max="${max}" aria-label="Más">+</button>
+          <button class="icon-btn" data-a="cust" data-k="${k}" data-v="${step}" data-min="${min}" data-max="${max}" aria-label="${t('Más')}">+</button>
         </div></div>`;
     return `
-    ${bar('Sesión de estudio')}
+    ${bar(t('Sesión de estudio'))}
     <div class="sub">
-      <div class="stepper-row card"><span><strong>¿Cuánto vas a estudiar?</strong></span>
+      <div class="stepper-row card"><span><strong>${t('¿Cuánto vas a estudiar?')}</strong></span>
         <div class="stepper">
-          <button class="icon-btn" data-a="hours" data-v="-0.5" aria-label="Menos media hora">−</button>
+          <button class="icon-btn" data-a="hours" data-v="-0.5" aria-label="${t('Menos media hora')}">−</button>
           <output>${fmtDur(S.sessionHours * 60)}</output>
-          <button class="icon-btn" data-a="hours" data-v="0.5" aria-label="Más media hora">+</button>
+          <button class="icon-btn" data-a="hours" data-v="0.5" aria-label="${t('Más media hora')}">+</button>
         </div></div>
-      <p class="label">Método</p>
+      <p class="label">${t('Método')}</p>
       ${Object.entries(METHODS).map(([id, mm]) => `
         <button class="option ${S.method === id ? 'sel' : ''}" aria-pressed="${S.method === id}" data-a="method" data-v="${id}">
-          <strong>${mm.name}${id === 'clasico' ? ' · recomendado' : ''}</strong><small>${mm.desc}</small></button>`).join('')}
+          <strong>${t(mm.name)}${id === 'clasico' ? ` · ${t('recomendado')}` : ''}</strong><small>${t(mm.desc)}</small></button>`).join('')}
       ${S.method === 'personal' ? `<div class="card">
-        ${cust('focus', 'Enfoque', 5, 5, 120)}${cust('short', 'Pausa corta', 1, 1, 30)}
-        ${cust('long', 'Pausa larga', 5, 5, 60)}${cust('every', 'Pausa larga cada (bloques)', 1, 2, 8)}</div>` : ''}
+        ${cust('focus', t('Enfoque'), 5, 5, 120)}${cust('short', t('Pausa corta'), 1, 1, 30)}
+        ${cust('long', t('Pausa larga'), 5, 5, 60)}${cust('every', t('Pausa larga cada (bloques)'), 1, 2, 8)}</div>` : ''}
       <div class="card">
-        <strong>Tu plan</strong>
-        <p class="muted">${sum.blocks} bloques de enfoque (${fmtDur(sum.focusMin)}) · duración total ${fmtDur(total)}</p>
+        <strong>${t('Tu plan')}</strong>
+        <p class="muted">${t('{n} bloques de enfoque ({f}) · duración total {d}', { n: sum.blocks, f: fmtDur(sum.focusMin), d: fmtDur(total) })}</p>
         <div class="timeline" aria-hidden="true">${plan.map((p) => `<span class="${p.type}" style="flex:${p.min}"></span>`).join('')}</div>
       </div>
-      <button class="btn primary big" data-a="use-plan">Usar este plan</button>
+      ${toggle('autoNext', t('Iniciar la siguiente ronda automáticamente'), t('Al terminar la pausa empieza solo el siguiente bloque de enfoque.'))}
+      ${toggle('autoBreak', t('Iniciar las pausas automáticamente'), t('Al terminar un bloque empieza sola la pausa.'))}
+      <button class="btn primary big" data-a="use-plan">${t('Usar este plan')}</button>
     </div>`;
   },
 
   sonido: () => `
-    ${bar('Sonido')}
+    ${bar(t('Sonido'))}
     <div class="sub">
-      <p class="muted">Música o sonido de fondo para concentrarte (opcional). Toca uno para escucharlo.</p>
+      <p class="muted">${t('Música o sonido de fondo para concentrarte (opcional). Toca uno para escucharlo.')}</p>
       ${Object.entries(NOISES).map(([id, label]) => `
         <button class="option row-like ${S.noise === id ? 'sel' : ''}" aria-pressed="${S.noise === id}" data-a="noise" data-v="${id}">
-          <strong>${label}</strong>${id === MASCOTS[S.mascot].noise ? '<small>Sonido de tu mascota</small>' : ''}</button>`).join('')}
-      <label class="field"><span>Volumen <small id="vol">${S.volume}%</small></span>
+          <strong>${t(label)}</strong>${id === MASCOTS[S.mascot].noise ? `<small>${t('Sonido de tu mascota')}</small>` : ''}</button>`).join('')}
+      <label class="field"><span>${t('Volumen')} <small id="vol">${S.volume}%</small></span>
         <input type="range" min="0" max="100" step="5" value="${S.volume}" data-f="volume"></label>
       <div class="card">
-        <strong>Campana</strong>
-        <p class="muted">Suena igual al empezar, al pausar y al terminar.</p>
-        <button class="btn" data-a="test-chime">${I.play}<span>Probar campana</span></button>
+        <strong>${t('Sonido de la alarma')}</strong>
+        <p class="muted">${t('Suena al cambiar de bloque y al terminar. Toca uno para escucharlo.')}</p>
+        ${alarmPicker()}
       </div>
     </div>`,
 
@@ -483,135 +529,196 @@ const SCREENS = {
     const showGoal = S.goal && (view.unit === 'semana' || view.unit === 'mes');
     const max = Math.max(view.unit === 'dia' ? 30 : 60, showGoal ? S.goal : 0, ...d.bars.map((b) => b.min));
     const nextU = noPet() ? null : UNLOCKS.find((u) => u.lvl > lv.lvl);
+    const logMin = d.tasks.reduce((x, k) => x + k.min, 0) || 1;
     const goalTile = !S.goal
-      ? '<strong>Elegir</strong><small>Meta diaria</small>'
+      ? `<strong>${t('Elegir')}</strong><small>${t('Meta diaria')}</small>`
       : view.unit === 'dia'
-        ? `<strong>${Math.min(100, Math.floor((d.min / S.goal) * 100))}%${d.min >= S.goal ? ' ✓' : ''}</strong><small>de ${fmtDur(S.goal)}</small>`
-        : `<strong>${d.goals} ${d.goals === 1 ? 'día' : 'días'}</strong><small>con meta cumplida</small>`;
-    const tasks = view.all ? d.tasks : d.tasks.slice(0, 4);
+        ? `<strong>${Math.min(100, Math.floor((d.min / S.goal) * 100))}%${d.min >= S.goal ? ' ✓' : ''}</strong><small>${t('de')} ${fmtDur(S.goal)}</small>`
+        : `<strong>${d.goals} ${t(d.goals === 1 ? 'día' : 'días')}</strong><small>${t('con meta cumplida')}</small>`;
+    const rows = d[view.by];
+    const tasks = view.all ? rows : rows.slice(0, 4);
+    const rowName = (k) => (view.by === 'projects' ? projectOf(S, k.name)?.name || t('Sin proyecto') : k.name || t('Sin nombre'));
     return `
-    ${bar('Progreso')}
+    ${bar(t('Progreso'))}
     <div class="sub stats-view duo">
       <div class="col-a">
-      <div class="seg four" role="group" aria-label="Periodo">${Object.entries(UNITS).map(([id, n]) => `
-        <button data-a="unit" data-v="${id}" aria-pressed="${view.unit === id}">${n}</button>`).join('')}</div>
+      <div class="seg four" role="group" aria-label="${t('Periodo')}">${Object.entries(UNITS).map(([id, n]) => `
+        <button data-a="unit" data-v="${id}" aria-pressed="${view.unit === id}">${t(n)}</button>`).join('')}</div>
       <div class="period">
-        <button class="icon-btn" data-a="period" data-v="-1" aria-label="Periodo anterior">${I.back}</button>
+        <button class="icon-btn" data-a="period" data-v="-1" aria-label="${t('Periodo anterior')}">${I.back}</button>
         <strong>${d.title}</strong>
-        <button class="icon-btn" data-a="period" data-v="1" aria-label="Periodo siguiente" ${view.off >= 0 ? 'disabled' : ''}>${I.next}</button>
+        <button class="icon-btn" data-a="period" data-v="1" aria-label="${t('Periodo siguiente')}" ${view.off >= 0 ? 'disabled' : ''}>${I.next}</button>
       </div>
       <div class="stats">
-        <div class="card stat"><strong>${fmtDur(d.min)}</strong><small>Enfoque</small></div>
-        <div class="card stat"><strong>${d.blocks ?? '—'}</strong><small>${d.blocks === 1 ? 'Bloque' : 'Bloques'}</small></div>
+        <div class="card stat"><strong>${fmtDur(d.min)}</strong><small>${t('Enfoque')}</small></div>
+        <div class="card stat"><strong>${d.blocks ?? '—'}</strong><small>${t(d.blocks === 1 ? 'Bloque' : 'Bloques')}</small></div>
         <button class="card stat" data-a="go" data-v="meta">${goalTile}</button>
       </div>
       <div class="card">
-        <strong>Tiempo de enfoque</strong>
-        <small class="muted" id="readout">${d.noHours ? 'De este día solo se guardó el total, sin horas.' : 'Toca una barra para ver el detalle.'}</small>
+        <strong>${t('Tiempo de enfoque')}</strong>
+        <small class="muted" id="readout">${t(d.noHours ? 'De este día solo se guardó el total, sin horas.' : 'Toca una barra para ver el detalle.')}</small>
         <div class="chart" style="--n:${d.bars.length}">
-          ${showGoal ? `<span class="goal-line" style="--h:${S.goal / max}"><small>Meta</small></span>` : ''}
+          ${showGoal ? `<span class="goal-line" style="--h:${S.goal / max}"><small>${t('Meta')}</small></span>` : ''}
           ${d.bars.map((b) => `<button class="col ${b.now ? 'now' : ''}" data-a="bar" aria-label="${b.name}: ${fmtDur(b.min)}">
             <span class="plot"><span class="b" style="height:${(b.min / max) * 100}%"></span></span><span class="d">${b.label}</span></button>`).join('')}
         </div>
       </div>
       ${d.heat ? `<div class="card">
-        <strong>Tu año, día por día</strong>
-        <small class="muted" id="heat-out">Toca un día para ver el detalle.</small>
+        <strong>${t('Tu año, día por día')}</strong>
+        <small class="muted" id="heat-out">${t('Toca un día para ver el detalle.')}</small>
         <div class="heat" aria-hidden="true">${'<i></i>'.repeat(d.heat.skip)}${d.heat.cells.map((c) => `<span class="h${c.lvl}" data-a="heat" data-v="${c.name}: ${fmtDur(c.min)}"></span>`).join('')}</div>
-        <div class="heat-key" aria-hidden="true">Menos${[0, 1, 2, 3, 4].map((n) => `<span class="h${n}"></span>`).join('')}Más</div>
+        <div class="heat-key" aria-hidden="true">${t('Menos')}${[0, 1, 2, 3, 4].map((n) => `<span class="h${n}"></span>`).join('')}${t('Más')}</div>
       </div>` : ''}
       </div><div class="col-b">
       ${d.best && view.unit !== 'dia' ? `<div class="card">
-        <strong>Tus mejores horas: ${d.best}</strong>
-        <div class="chart short" style="--n:24">${d.hours.map((m, h) => `<button class="col ${m > 0 && m === Math.max(...d.hours) ? 'now' : ''}" data-a="bar" data-out="hours-out" aria-label="De ${h} a ${h + 1} h: ${fmtDur(m)}">
+        <strong>${t('Tus mejores horas:')} ${d.best}</strong>
+        <div class="chart short" style="--n:24">${d.hours.map((m, h) => `<button class="col ${m > 0 && m === Math.max(...d.hours) ? 'now' : ''}" data-a="bar" data-out="hours-out" aria-label="${t('De {a} a {b} h', { a: h, b: h + 1 })}: ${fmtDur(m)}">
           <span class="plot"><span class="b" style="height:${(m / Math.max(...d.hours)) * 100}%"></span></span><span class="d">${h % 6 === 0 ? h : ''}</span></button>`).join('')}</div>
-        <small class="muted" id="hours-out">Horas del día (0 a 24)</small>
+        <small class="muted" id="hours-out">${t('Horas del día (0 a 24)')}</small>
       </div>` : ''}
       <div class="card">
-        <strong>En qué invertiste tu tiempo</strong>
-        ${tasks.length ? tasks.map((t) => `<div class="task-row">
-          <span><strong>${t.name ? esc(t.name) : 'Sin nombre'}</strong><small class="muted">${t.blocks} ${t.blocks === 1 ? 'bloque' : 'bloques'} · ${t.when}</small></span>
-          <strong>${fmtDur(t.min)}</strong>
-          <span class="share" aria-hidden="true"><span style="width:${(t.min / d.tasks[0].min) * 100}%"></span></span></div>`).join('') : '<p class="muted">Aquí verás el tiempo de cada actividad. Escribe su nombre en el inicio antes de empezar.</p>'}
-        ${d.tasks.length > 4 ? `<button class="btn link" data-a="all-tasks">${view.all ? 'Ver menos' : `Ver todas (${d.tasks.length})`}</button>` : ''}
+        <strong>${t('A dónde va tu tiempo')}</strong>
+        <div class="seg" role="group" aria-label="${t('Ver por')}">
+          <button data-a="by" data-v="projects" aria-pressed="${view.by === 'projects'}">${t('Proyectos')}</button>
+          <button data-a="by" data-v="tasks" aria-pressed="${view.by === 'tasks'}">${t('Actividades')}</button>
+        </div>
+        ${tasks.length ? tasks.map((k) => `<div class="task-row">
+          <span><strong>${esc(rowName(k))}</strong><small class="muted">${k.blocks} ${t(k.blocks === 1 ? 'bloque' : 'bloques')} · ${k.when}</small></span>
+          <strong>${fmtDur(k.min)} · ${Math.round((k.min / logMin) * 100)}%</strong>
+          <span class="share" aria-hidden="true"><span style="width:${(k.min / logMin) * 100}%"></span></span></div>`).join('') : `<p class="muted">${t('Aquí verás el tiempo de cada actividad. Escribe su nombre en el inicio antes de empezar.')}</p>`}
+        ${rows.length > 4 ? `<button class="btn link" data-a="all-tasks">${view.all ? t('Ver menos') : `${t('Ver todas')} (${rows.length})`}</button>` : ''}
+      </div>
+      <div class="card">
+        <strong>${t('Metas por proyecto')}</strong>
+        ${projectRows()}
+        <button class="btn" data-a="project-edit" data-v="">${t('+ Nuevo proyecto')}</button>
       </div>
       <div class="card level">
         ${noPet() ? '' : `<div class="mini-pet">${mascotSVG(S.mascot, lv.lvl)}</div>`}
-        <div><strong>${noPet() ? '' : `${MASCOTS[S.mascot].name} · `}Nivel ${lv.lvl} · Racha: ${streak(S)} ${streak(S) === 1 ? 'día' : 'días'}</strong>
-          <div class="xp" role="progressbar" aria-label="Avance al siguiente nivel" aria-valuenow="${Math.round(lv.pct * 100)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${Math.round(lv.pct * 100)}%"></span></div>
-          <small class="muted">${fmtDur(totalFocus(S))} en total · faltan ${fmtDur(lv.next - totalFocus(S))} para el nivel ${lv.lvl + 1}${nextU ? ` · nivel ${nextU.lvl}: ${nextU.name}` : ''}</small></div>
+        <div><strong>${noPet() ? '' : `${t(MASCOTS[S.mascot].name)} · `}${t('Nivel')} ${lv.lvl} · ${t('Racha:')} ${streak(S)} ${t(streak(S) === 1 ? 'día' : 'días')}</strong>
+          <div class="xp" role="progressbar" aria-label="${t('Avance al siguiente nivel')}" aria-valuenow="${Math.round(lv.pct * 100)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${Math.round(lv.pct * 100)}%"></span></div>
+          <small class="muted">${t('{a} en total · faltan {b} para el nivel {n}', { a: fmtDur(totalFocus(S)), b: fmtDur(lv.next - totalFocus(S)), n: lv.lvl + 1 })}${nextU ? ` · ${t('nivel')} ${nextU.lvl}: ${t(nextU.name)}` : ''}</small></div>
       </div>
       </div>
     </div>`;
   },
 
-  meta: () => `
-    ${bar('Meta diaria')}
+  proyecto: () => {
+    const d = draft || (draft = { id: '', name: '', goal: 300, per: 'semana' });
+    return `
+    ${bar(t(d.id ? 'Editar proyecto' : 'Nuevo proyecto'))}
     <div class="sub">
-      <p class="muted">¿Cuánto quieres enfocarte cada día? Es opcional.</p>
-      <div class="chips four">${[0, 30, 60, 120].map((m) => `
-        <button class="chip ${S.goal === m ? 'sel' : ''}" aria-pressed="${S.goal === m}" data-a="goal-set" data-v="${m}">${m ? fmtDur(m) : 'Sin'}</button>`).join('')}</div>
-      <div class="stepper-row card"><span><strong>Tiempo al día</strong></span>
+      <label class="field"><span>${t('Nombre del proyecto')}</span>
+        <input data-f="project-name" maxlength="${NAME_MAX}" value="${esc(d.name)}" placeholder="${t('Por ejemplo: Tesis')}" autocomplete="off" enterkeyhint="done"></label>
+      <p class="label">${t('Meta de tiempo')}</p>
+      <div class="seg" role="group" aria-label="${t('Meta de tiempo')}">
+        <button data-a="project-per" data-v="semana" aria-pressed="${d.per === 'semana'}">${t('Por semana')}</button>
+        <button data-a="project-per" data-v="total" aria-pressed="${d.per === 'total'}">${t('En total')}</button>
+      </div>
+      <div class="stepper-row card"><span><strong>${t('Meta')}</strong></span>
         <div class="stepper">
-          <button class="icon-btn" data-a="goal-step" data-v="-15" aria-label="15 minutos menos" ${S.goal <= 0 ? 'disabled' : ''}>−</button>
-          <output>${S.goal ? fmtDur(S.goal) : 'Sin meta'}</output>
-          <button class="icon-btn" data-a="goal-step" data-v="15" aria-label="15 minutos más" ${S.goal >= 720 ? 'disabled' : ''}>+</button>
+          <button class="icon-btn" data-a="project-goal" data-v="-60" aria-label="${t('Una hora menos')}" ${d.goal <= 0 ? 'disabled' : ''}>−</button>
+          <output>${d.goal ? fmtDur(d.goal) : t('Sin meta')}</output>
+          <button class="icon-btn" data-a="project-goal" data-v="60" aria-label="${t('Una hora más')}">+</button>
         </div></div>
-      <p class="muted">Si la cambias, los días anteriores se comparan con la meta nueva.</p>
-      <button class="btn primary big" data-a="back">Listo</button>
+      <div class="chips four">${[60, 300, 600, 3000].map((m) => `
+        <button class="chip ${d.goal === m ? 'sel' : ''}" aria-pressed="${d.goal === m}" data-a="project-goal-set" data-v="${m}">${fmtDur(m)}</button>`).join('')}</div>
+      <button class="btn primary big" id="project-save" data-a="project-save" ${d.name.trim() ? '' : 'disabled'}>${t('Guardar proyecto')}</button>
+      ${d.id ? `<button class="btn link" data-a="project-remove">${t(d.sure ? 'Toca otra vez para confirmar' : 'Quitar proyecto')}</button>
+      <p class="muted">${t('Al quitarlo, el tiempo ya registrado se conserva.')}</p>` : ''}
+    </div>`;
+  },
+
+  meta: () => `
+    ${bar(t('Meta diaria'))}
+    <div class="sub">
+      <p class="muted">${t('¿Cuánto quieres enfocarte cada día? Es opcional.')}</p>
+      <div class="chips four">${[0, 30, 60, 120].map((m) => `
+        <button class="chip ${S.goal === m ? 'sel' : ''}" aria-pressed="${S.goal === m}" data-a="goal-set" data-v="${m}">${m ? fmtDur(m) : t('Sin')}</button>`).join('')}</div>
+      <div class="stepper-row card"><span><strong>${t('Tiempo al día')}</strong></span>
+        <div class="stepper">
+          <button class="icon-btn" data-a="goal-step" data-v="-15" aria-label="${t('15 minutos menos')}" ${S.goal <= 0 ? 'disabled' : ''}>−</button>
+          <output>${S.goal ? fmtDur(S.goal) : t('Sin meta')}</output>
+          <button class="icon-btn" data-a="goal-step" data-v="15" aria-label="${t('15 minutos más')}" ${S.goal >= 720 ? 'disabled' : ''}>+</button>
+        </div></div>
+      <p class="muted">${t('Si la cambias, los días anteriores se comparan con la meta nueva.')}</p>
+      <button class="btn primary big" data-a="back">${t('Listo')}</button>
     </div>`,
 
-  color: () => `
-    ${bar('Color de fondo')}
-    <div class="sub picker">
-      <div class="clock-preview">${clockSVG(0.75)}</div>
-      ${swatches()}
-      <button class="btn primary big" data-a="back">Listo</button>
+  vista: () => {
+    const ph = phase();
+    const left = ph ? remainingMs() / (ph.min * 60000) : 0.4;
+    const ms = ph ? remainingMs() : 468000;
+    const pick = (opts, cur, a) => Object.entries(opts).map(([id, n]) =>
+      `<button class="chip ${cur === id ? 'sel' : ''}" aria-pressed="${cur === id}" data-a="${a}" data-v="${id}">${t(n)}</button>`).join('');
+    return `
+    ${bar(t('Reloj y avance'))}
+    <div class="sub picker duo vista">
+      <div class="col-a preview">${face(left, ms, 'focus')}${timeInFace() ? '' : timeHTML(digitsNow(), fmt(ms))}</div>
+      <div class="col-b">
+      <p class="label">${t('Avance')}</p>
+      <div class="chips four">${pick(FACES, faceNow(), 'face')}</div>
+      <p class="label">${t('Números')}</p>
+      <div class="chips three">${pick(DIGITS, digitsNow(), 'digits')}</div>
+      ${noPet() ? `<p class="label">${t('Color de fondo')}</p>${swatches()}` : ''}
+      <button class="btn primary big" data-a="back">${t('Listo')}</button>
+      </div>
+    </div>`;
+  },
+
+  idioma: () => `
+    ${bar(t('Idioma'))}
+    <div class="sub">
+      ${Object.entries(LANGS).map(([id, n]) => `
+        <button class="option row-like ${lang() === id ? 'sel' : ''}" lang="${id}" aria-pressed="${lang() === id}" data-a="lang" data-v="${id}"><strong>${n}</strong></button>`).join('')}
     </div>`,
 
   ajustes: () => `
-    ${bar('Ajustes')}
+    ${bar(t('Ajustes'))}
     <div class="sub list">
-      ${linkRow('perfil', I.user, 'Tu nombre', esc(S.name || 'Sin nombre'))}
-      ${linkRow('tiempo', I.timer, 'Cuenta regresiva y alarmas', `${countLabel()} · ${warnsLabel()}`)}
-      ${linkRow('meta', I.stats, 'Meta diaria', S.goal ? fmtDur(S.goal) : 'Sin meta')}
-      ${linkRow('avisos', I.bell, 'Avisos y vibración')}
-      ${linkRow('fondo', I.moon, 'Segundo plano', S.bgAudio ? 'Activado' : 'Desactivado')}
-      ${linkRow('sync', I.cloud, 'Sincronizar con Google', sync.getUser() ? 'Conectado' : 'Solo en este dispositivo')}
-      ${linkRow('instalar', I.phone, 'Instalar como app')}
-      ${linkRow('compartir', I.share, 'Compartir la app', 'Envía el enlace a alguien más')}
-      ${linkRow('datos', I.trash, 'Borrar mis datos')}
+      ${linkRow('perfil', I.user, t('Tu nombre'), esc(S.name || t('Sin nombre')))}
+      ${linkRow('vista', I.eye, t('Reloj y avance'), `${t(FACES[faceNow()])} · ${t(DIGITS[digitsNow()])}`)}
+      ${linkRow('idioma', I.globe, t('Idioma'), LANGS[lang()])}
+      ${linkRow('tiempo', I.timer, t('Cuenta regresiva y alarmas'), `${countLabel()} · ${warnsLabel()}`)}
+      ${linkRow('meta', I.stats, t('Meta diaria'), S.goal ? fmtDur(S.goal) : t('Sin meta'))}
+      ${linkRow('avisos', I.bell, t('Avisos y vibración'))}
+      ${linkRow('fondo', I.moon, t('Segundo plano'), t(S.bgAudio ? 'Activado' : 'Desactivado'))}
+      ${linkRow('sync', I.cloud, t('Sincronizar con Google'), t(sync.getUser() ? 'Conectado' : 'Solo en este dispositivo'))}
+      ${linkRow('instalar', I.phone, t('Instalar como app'))}
+      ${linkRow('compartir', I.share, t('Compartir la app'), t('Envía el enlace a alguien más'))}
+      ${linkRow('datos', I.trash, t('Borrar mis datos'))}
     </div>`,
 
   perfil: () => `
-    ${bar('Tu nombre')}
+    ${bar(t('Tu nombre'))}
     <div class="sub">
-      <label class="field"><span>Nombre (máximo 12 letras) <small id="cnt">${S.name.length}/12</small></span>
-        <input data-f="name" maxlength="12" value="${esc(S.name)}" placeholder="Tu nombre" autocomplete="given-name"></label>
-      <p class="muted">Tu mascota te llamará así.</p>
-      <button class="btn primary big" data-a="back">Listo</button>
+      <label class="field"><span>${t('Nombre (máximo 12 letras)')} <small id="cnt">${S.name.length}/12</small></span>
+        <input data-f="name" maxlength="12" value="${esc(S.name)}" placeholder="${t('Tu nombre')}" autocomplete="given-name"></label>
+      <p class="muted">${t('Tu mascota te llamará así.')}</p>
+      <button class="btn primary big" data-a="back">${t('Listo')}</button>
     </div>`,
 
   avisos: () => `
-    ${bar('Avisos y vibración')}
+    ${bar(t('Avisos y vibración'))}
     <div class="sub list">
-      ${toggle('notify', 'Notificaciones', 'Te avisa del cambio de bloque cuando usas otra app.')}
-      ${toggle('vibrate', 'Vibración', 'Solo en Android: iPhone no permite que una web vibre.')}
-      ${toggle('autoNext', 'Continuar automáticamente', 'Al terminar un bloque empieza solo el siguiente.')}
-      ${toggle('keepAwake', 'Mantener la pantalla encendida', 'Mientras corre el tiempo.')}
+      ${toggle('notify', t('Notificaciones'), t('Te avisa del cambio de bloque cuando usas otra app.'))}
+      ${toggle('vibrate', t('Vibración'), t('Solo en Android: iPhone no permite que una web vibre.'))}
+      ${toggle('autoNext', t('Iniciar la siguiente ronda automáticamente'), t('Al terminar la pausa empieza solo el siguiente bloque de enfoque.'))}
+      ${toggle('autoBreak', t('Iniciar las pausas automáticamente'), t('Al terminar un bloque empieza sola la pausa.'))}
+      ${toggle('keepAwake', t('Mantener la pantalla encendida'), t('Mientras corre el tiempo.'))}
     </div>`,
 
   fondo: () => `
-    ${bar('Segundo plano')}
+    ${bar(t('Segundo plano'))}
     <div class="sub">
-      ${toggle('bgAudio', 'Seguir contando en segundo plano', 'Recomendado. Usa un audio silencioso (o tu sonido de fondo) para que la campana suene aunque uses otra app.')}
+      ${toggle('bgAudio', t('Seguir contando en segundo plano'), t('Recomendado. Usa un audio silencioso (o tu sonido de fondo) para que la campana suene aunque uses otra app.'))}
       <div class="card">
-        <strong>Consejos</strong>
+        <strong>${t('Consejos')}</strong>
         <ul class="tips">
-          <li>Puedes cambiar de app o bloquear la pantalla: la campana suena al cambiar de bloque.</li>
-          <li>No cierres la app deslizándola hacia arriba; eso detiene el sonido.</li>
-          <li>En iPhone, el interruptor de silencio puede apagar la campana: deja el volumen arriba.</li>
-          <li>Si el sistema detiene el sonido, al volver a la app el tiempo estará correcto.</li>
+          <li>${t('Puedes cambiar de app o bloquear la pantalla: la campana suena al cambiar de bloque.')}</li>
+          <li>${t('No cierres la app deslizándola hacia arriba; eso detiene el sonido.')}</li>
+          <li>${t('En iPhone, el interruptor de silencio puede apagar la campana: deja el volumen arriba.')}</li>
+          <li>${t('Si el sistema detiene el sonido, al volver a la app el tiempo estará correcto.')}</li>
         </ul>
       </div>
     </div>`,
@@ -620,53 +727,53 @@ const SCREENS = {
     const u = sync.getUser();
     let body;
     if (!sync.available) {
-      body = `<p class="muted">La sincronización aún no está configurada. Mientras tanto, todo se guarda en este dispositivo. (Ver README, sección “Sincronización con Google”).</p>`;
+      body = `<p class="muted">${t('La sincronización aún no está configurada. Mientras tanto, todo se guarda en este dispositivo. (Ver README, sección “Sincronización con Google”).')}</p>`;
     } else if (!u) {
-      body = `<p class="muted">Inicia sesión con tu cuenta de Google para tener tu nombre, mascota y progreso en el celular, la tablet y la PC.</p>
-        <button class="btn primary big" data-a="sign-in">Iniciar sesión con Google</button>`;
+      body = `<p class="muted">${t('Inicia sesión con tu cuenta de Google para tener tu nombre, mascota y progreso en el celular, la tablet y la PC.')}</p>
+        <button class="btn primary big" data-a="sign-in">${t('Iniciar sesión con Google')}</button>`;
     } else {
       body = `<div class="card"><strong>${esc(u.displayName || '')}</strong><small class="muted">${esc(u.email || '')}</small>
-        <small class="muted">${S.lastSync ? `Última sincronización: ${new Date(S.lastSync).toLocaleString('es-MX')}` : ''}</small></div>
-        <button class="btn primary" data-a="sync-now">Sincronizar ahora</button>
-        <button class="btn" data-a="sign-out">Cerrar sesión</button>`;
+        <small class="muted">${S.lastSync ? `${t('Última sincronización:')} ${new Date(S.lastSync).toLocaleString(t('es-MX'))}` : ''}</small></div>
+        <button class="btn primary" data-a="sync-now">${t('Sincronizar ahora')}</button>
+        <button class="btn" data-a="sign-out">${t('Cerrar sesión')}</button>`;
     }
-    return `${bar('Sincronizar con Google')}<div class="sub">${body}${syncMsg ? `<p class="note">${esc(syncMsg)}</p>` : ''}</div>`;
+    return `${bar(t('Sincronizar con Google'))}<div class="sub">${body}${syncMsg ? `<p class="note">${esc(syncMsg)}</p>` : ''}</div>`;
   },
 
   instalar: () => `
-    ${bar('Instalar como app')}
+    ${bar(t('Instalar como app'))}
     <div class="sub">
-      ${deferredInstall ? `<button class="btn primary big" data-a="install">Instalar Búho Focus</button>` : ''}
-      <div class="card"><strong>iPhone / iPad (Safari)</strong>
-        <p class="muted">Toca Compartir y luego “Agregar a pantalla de inicio”.</p></div>
-      <div class="card"><strong>Android (Chrome)</strong>
-        <p class="muted">Menú ⋮ y luego “Instalar app” o “Agregar a pantalla principal”.</p></div>
-      <div class="card"><strong>PC (Chrome o Edge)</strong>
-        <p class="muted">Haz clic en el ícono de instalar en la barra de direcciones.</p></div>
-      <p class="muted">Una vez instalada funciona sin internet.</p>
+      ${deferredInstall ? `<button class="btn primary big" data-a="install">${t('Instalar Búho Focus')}</button>` : ''}
+      <div class="card"><strong>${t('iPhone / iPad (Safari)')}</strong>
+        <p class="muted">${t('Toca Compartir y luego “Agregar a pantalla de inicio”.')}</p></div>
+      <div class="card"><strong>${t('Android (Chrome)')}</strong>
+        <p class="muted">${t('Menú ⋮ y luego “Instalar app” o “Agregar a pantalla principal”.')}</p></div>
+      <div class="card"><strong>${t('PC (Chrome o Edge)')}</strong>
+        <p class="muted">${t('Haz clic en el ícono de instalar en la barra de direcciones.')}</p></div>
+      <p class="muted">${t('Una vez instalada funciona sin internet.')}</p>
     </div>`,
 
   compartir: () => {
     const url = shareUrl();
-    const text = `Te comparto Búho Focus, un pomodoro con mascota para estudiar con pausas sanas: ${url}`;
+    const text = `${t('Te comparto Búho Focus, un pomodoro con mascota para estudiar con pausas sanas:')} ${url}`;
     const local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
     return `
-    ${bar('Compartir la app')}
+    ${bar(t('Compartir la app'))}
     <div class="sub">
-      <p class="muted">Comparte Búho Focus para que otras personas también estudien con su mascota.</p>
-      <div class="card"><strong>Enlace</strong><p class="link-box">${esc(url)}</p></div>
-      ${local ? '<p class="note">Este enlace es de tu red local: solo abre en dispositivos conectados a tu mismo wifi. Cuando publiques la app en GitHub Pages, aquí aparecerá el enlace público.</p>' : ''}
-      ${navigator.share ? `<button class="btn primary big" data-a="share">${I.share}<span>Compartir…</span></button>` : ''}
-      <button class="btn ${navigator.share ? '' : 'primary big'}" data-a="copy-link">${I.copy}<span>${copied ? '¡Enlace copiado!' : 'Copiar enlace'}</span></button>
-      <a class="btn" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">${I.chat}<span>Enviar por WhatsApp</span></a>
-      <a class="btn" href="mailto:?subject=${encodeURIComponent('Búho Focus: pomodoro con mascota')}&body=${encodeURIComponent(text)}">${I.mail}<span>Enviar por correo</span></a>
+      <p class="muted">${t('Comparte Búho Focus para que otras personas también estudien con su mascota.')}</p>
+      <div class="card"><strong>${t('Enlace')}</strong><p class="link-box">${esc(url)}</p></div>
+      ${local ? `<p class="note">${t('Este enlace es de tu red local: solo abre en dispositivos conectados a tu mismo wifi. Cuando publiques la app en GitHub Pages, aquí aparecerá el enlace público.')}</p>` : ''}
+      ${navigator.share ? `<button class="btn primary big" data-a="share">${I.share}<span>${t('Compartir…')}</span></button>` : ''}
+      <button class="btn ${navigator.share ? '' : 'primary big'}" data-a="copy-link">${I.copy}<span>${t(copied ? '¡Enlace copiado!' : 'Copiar enlace')}</span></button>
+      <a class="btn" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">${I.chat}<span>${t('Enviar por WhatsApp')}</span></a>
+      <a class="btn" href="mailto:?subject=${encodeURIComponent(t('Búho Focus: pomodoro con mascota'))}&body=${encodeURIComponent(text)}">${I.mail}<span>${t('Enviar por correo')}</span></a>
     </div>`;
   },
   datos: () => `
-    ${bar('Borrar mis datos')}
+    ${bar(t('Borrar mis datos'))}
     <div class="sub">
-      <p class="muted">Borra tu nombre, configuración y progreso de este dispositivo. No se puede deshacer.</p>
-      <button class="btn danger big" data-a="reset">${confirmReset ? 'Toca otra vez para confirmar' : 'Borrar datos'}</button>
+      <p class="muted">${t('Borra tu nombre, configuración y progreso de este dispositivo. No se puede deshacer.')}</p>
+      <button class="btn danger big" data-a="reset">${t(confirmReset ? 'Toca otra vez para confirmar' : 'Borrar datos')}</button>
     </div>`
 };
 
@@ -675,6 +782,7 @@ function render() {
   app.innerHTML = (SCREENS[screen] || SCREENS.home)();
   app.dataset.screen = screen;
   hopNext = false;
+  applyLook();
   updateClock();
   if (!R) document.title = 'Búho Focus';
 }
@@ -703,7 +811,7 @@ function takeWarn(early = 0) {
   saveRun(R);
   if (Math.min(...due) * 60000 - total > WARN_LATE) return null;
   const min = Math.max(1, Math.round(total / 60000));
-  const text = min === 1 ? 'Falta 1 minuto para terminar.' : `Faltan ${min} minutos para terminar.`;
+  const text = min === 1 ? t('Falta 1 minuto para terminar.') : t('Faltan {n} minutos para terminar.', { n: min });
   notice = { text, until: Date.now() + 10000 };
   return text;
 }
@@ -716,7 +824,7 @@ function checkWarn(early) {
   else audio.blip('aviso');
   hopNext = true;
   vibrate();
-  notify('Ya casi terminas', text);
+  notify(t('Ya casi terminas'), text);
   say(text);
   if (screen === 'run') render();
   return true;
@@ -751,7 +859,7 @@ function startCounted(kind, plan = makePlan(kind)) {
   render();
   window.scrollTo(0, 0);
   audio.countdown(S.countdown);
-  say(`Empieza en ${S.countdown} segundos.`);
+  say(t('Empieza en {n} segundos.', { n: S.countdown }));
 }
 
 function beginCounted() {
@@ -764,7 +872,8 @@ function beginCounted() {
 function startRun(kind, plan) {
   notice = null;
   goalHit = false;
-  R = { kind, plan, task: S.task.trim(), idx: 0, paused: false, waiting: false, rem: 0, act: null, warned: [], endAt: Date.now() + plan[0].min * 60000 };
+  projectHit = '';
+  R = { kind, plan, task: S.task.trim(), project: S.project, idx: 0, paused: false, waiting: false, rem: 0, act: null, warned: [], endAt: Date.now() + plan[0].min * 60000 };
   lastRun = { kind, plan };
   saveRun(R);
   stack = [];
@@ -781,12 +890,20 @@ function startRun(kind, plan) {
 function credit(min, end, partial) {
   const k = dayKey(new Date(end));
   const before = S.stats.days[k] || 0;
-  addFocus(S, min, { end, task: R.task, partial });
+  const p = projectOf(S, R.project);
+  const was = p && goalProgress(S, p).done;
+  addFocus(S, min, { end, task: R.task, project: R.project, partial });
+  if (p && !was && goalProgress(S, p).done) {
+    projectHit = t('¡Cumpliste la meta de {p}!', { p: p.name });
+    notice = { text: esc(projectHit), until: Date.now() + 10000 };
+  }
   if (S.goal && before < S.goal && S.stats.days[k] >= S.goal) {
     goalHit = true;
-    notice = { text: `¡Cumpliste tu meta de hoy: ${fmtDur(S.goal)}!`, until: Date.now() + 10000 };
+    notice = { text: goalMsg(), until: Date.now() + 10000 };
   }
 }
+
+const goalMsg = () => t('¡Cumpliste tu meta de hoy: {n}!', { n: fmtDur(S.goal) });
 
 // Últimas tareas distintas, para no volver a escribirlas.
 const recentTasks = () => [...new Set(S.log.filter((e) => e.k).map((e) => e.k).reverse())].slice(0, 8);
@@ -808,7 +925,7 @@ function advance(silent) {
   R.idx++;
   const nx = phase();
   if (nx.type !== 'focus') R.act = nextActivity(S);
-  if (S.autoNext) R.endAt = prevEnd + nx.min * 60000;
+  if (nx.type === 'focus' ? S.autoNext : S.autoBreak) R.endAt = prevEnd + nx.min * 60000;
   else { R.waiting = true; R.rem = nx.min * 60000; }
   saveRun(R);
   persist();
@@ -821,13 +938,13 @@ function signal() {
   vibrate();
   // Si una alarma previa cae justo en el cambio de bloque, suena en lugar de la campana.
   const warn = takeWarn();
-  const bell = warn ? 'aviso' : 'campana';
-  if (R.waiting) { if (warn) { audio.stop(); audio.blip(bell); } else audio.ring(1); }
+  const bell = warn ? 'aviso' : S.alarm;
+  if (R.waiting) { if (warn) { audio.stop(); audio.blip(bell); } else audio.ring(1, S.alarm); }
   else if (chainWanted()) feedChain(bell);
   else audio.blip(bell);
   const body = (warn ? `${warn} ` : '') + (nx.type === 'focus'
-    ? `${nx.min} min de enfoque. ¡Tú puedes!`
-    : `${nx.min} min · ${ACTIVITIES[R.act].label}`);
+    ? t('{n} min de enfoque. ¡Tú puedes!', { n: nx.min })
+    : `${nx.min} min · ${t(ACTIVITIES[R.act].label)}`);
   notify(phaseTitle(), body);
   say(`${phaseTitle()}. ${body}`);
   if (screen === 'run' || screen === 'minimal') render();
@@ -843,10 +960,10 @@ function finish() {
   screen = 'alarm';
   hopNext = true;
   render();
-  audio.ring(3);
+  audio.ring(3, S.alarm);
   vibrate();
-  notify('¡Tiempo!', 'Terminaste. Elige otro tiempo cuando quieras.');
-  say('¡Tiempo! Terminaste.');
+  notify(t('¡Tiempo!'), t('Terminaste. Elige otro tiempo cuando quieras.'));
+  say(t('¡Tiempo! Terminaste.'));
   mediaMeta();
 }
 
@@ -906,17 +1023,13 @@ setInterval(() => {
 
 function updateClock() {
   const c = document.getElementById('count');
-  if (c && C) c.textContent = countLeft();
+  if (c && C) setTime(c, digitsNow(), String(countLeft()));
   if (!R) return;
   const rem = remainingMs();
-  const t = document.getElementById('time');
-  if (t) t.textContent = fmt(rem);
-  const ring = document.getElementById('ring');
+  setTime(document.getElementById('time'), digitsNow(), fmt(rem));
   const ph = phase();
-  const pie = screen === 'run' && document.querySelector('.ring-stage .pie');
-  if (pie && ph) pie.setAttribute('d', piePath(rem / (ph.min * 60000)));
-  if (ring && ph) ring.style.strokeDashoffset = String(RING_C * (rem / (ph.min * 60000)));
-  document.title = `${fmt(rem)} · ${ph && ph.type === 'focus' ? 'Enfoque' : 'Pausa'}`;
+  if (ph && (screen === 'run' || screen === 'vista')) updateFace(app, rem / (ph.min * 60000));
+  document.title = `${fmt(rem)} · ${ph && ph.type === 'focus' ? t('Enfoque') : t('Pausa')}`;
 }
 
 // ---------- Avisos ----------
@@ -975,7 +1088,7 @@ async function doSync() {
     syncMsg = '';
     applyTheme();
   } catch (e) {
-    syncMsg = 'No se pudo sincronizar: ' + (e.message || e);
+    syncMsg = t('No se pudo sincronizar:') + ' ' + (e.message || e);
   }
   if (screen !== 'run' && screen !== 'minimal') render();
 }
@@ -993,7 +1106,32 @@ const ACTIONS = {
     if (R && !R.paused && !R.waiting && chainWanted()) feedChain();
   },
   'clock-color': (v) => { S.clockBg = v; applyTheme(); persist(); render(); },
-  unit: (v) => { view = { unit: v, off: 0, all: false }; render(); },
+  face: (v) => { S.face = v; persist(); render(); },
+  digits: (v) => { S.digits = v; persist(); render(); },
+  lang: (v) => { S.lang = v; setLang(v); persist(); render(); },
+  alarm: (v) => { S.alarm = v; persist(); render(); audio.blip(v); },
+  by: (v) => { view.by = v; view.all = false; render(); },
+  'project-edit': (v) => { const p = projectOf(S, v); draft = p ? { ...p } : null; go('proyecto'); },
+  'project-per': (v) => { draft.per = v; render(); },
+  'project-goal': (v) => { draft.goal = clamp(draft.goal + +v, 0, 60000); render(); },
+  'project-goal-set': (v) => { draft.goal = +v; render(); },
+  'project-save': () => {
+    if (!draft.name.trim()) return;
+    const isNew = !draft.id;
+    const id = saveProject(S, draft);
+    if (isNew) S.project = id; // el nuevo queda elegido para la siguiente sesión
+    draft = null;
+    persist();
+    back();
+  },
+  'project-remove': () => {
+    if (!draft.sure) { draft.sure = true; render(); return; }
+    removeProject(S, draft.id);
+    draft = null;
+    persist();
+    back();
+  },
+  unit: (v) => { view = { ...view, unit: v, off: 0, all: false }; render(); },
   period: (v) => { view.off = Math.min(0, view.off + +v); render(); },
   'all-tasks': () => { view.all = !view.all; render(); },
   bar: (v, b) => readBar(b),
@@ -1048,7 +1186,6 @@ const ACTIONS = {
       if (chainWanted()) feedChain(); else audio.stop();
     } else audio.preview(v);
   },
-  'test-chime': () => audio.blip(),
   toggle: async (k) => {
     S[k] = !S[k];
     if (k === 'notify' && S.notify && 'Notification' in window) {
@@ -1069,7 +1206,7 @@ const ACTIONS = {
   },
   share: async () => {
     try {
-      await navigator.share({ title: 'Búho Focus', text: 'Un pomodoro con mascota para estudiar con pausas sanas.', url: shareUrl() });
+      await navigator.share({ title: 'Búho Focus', text: t('Un pomodoro con mascota para estudiar con pausas sanas.'), url: shareUrl() });
     } catch { /* el usuario canceló */ }
   },
   'copy-link': async () => {
@@ -1078,10 +1215,10 @@ const ACTIONS = {
     setTimeout(() => { copied = false; if (screen === 'compartir') render(); }, 2500);
   },
   'sign-in': async () => {
-    try { await sync.signIn(); } catch (e) { syncMsg = 'No se pudo iniciar sesión: ' + (e.message || e); render(); }
+    try { await sync.signIn(); } catch (e) { syncMsg = t('No se pudo iniciar sesión:') + ' ' + (e.message || e); render(); }
   },
   'sign-out': async () => { await sync.signOut(); render(); },
-  'sync-now': async () => { syncMsg = 'Sincronizando…'; render(); await doSync(); },
+  'sync-now': async () => { syncMsg = t('Sincronizando…'); render(); await doSync(); },
   reset: () => {
     if (!confirmReset) { confirmReset = true; render(); return; }
     confirmReset = false;
@@ -1120,6 +1257,7 @@ for (const ev of ['pointerover', 'focusin']) {
 
 app.addEventListener('input', (e) => {
   const f = e.target.dataset.f;
+  if (f === 'project-name') { draft.name = e.target.value.slice(0, NAME_MAX); document.getElementById('project-save').disabled = !draft.name.trim(); }
   if (f === 'task') { S.task = e.target.value.slice(0, 40); persist(); }
   if (f === 'clock') { S.clockBg = validColor(e.target.value); applyTheme(); persist(); }
   if (f === 'name') {
@@ -1137,6 +1275,13 @@ app.addEventListener('input', (e) => {
 
 app.addEventListener('change', (e) => {
   if (e.target.dataset.f === 'clock') { render(); return; }
+  if (e.target.dataset.f === 'project') {
+    if (e.target.value === '+') { draft = null; go('proyecto'); return; }
+    S.project = e.target.value;
+    persist();
+    render();
+    return;
+  }
   if (e.target.dataset.f !== 'volume') return;
   if (R && !R.paused && !R.waiting && chainWanted()) feedChain();
   else if (S.noise !== 'ninguno') audio.preview(S.noise, 3);

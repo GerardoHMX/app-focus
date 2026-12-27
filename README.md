@@ -29,11 +29,17 @@ trae su escenario, sus colores y su música:
 | Niño | Biblioteca | Pop alegre |
 | Niña | Biblioteca (rosa) | Lofi para estudiar |
 | Castor | Río del bosque | Piano tranquilo |
+| Gato | Azotea de noche | Lofi para estudiar |
 
 También puedes elegir **Solo reloj**: sin mascota, con un reloj que se va
 vaciando y el color de fondo que quieras.
 
-La app funciona en **vertical y horizontal**.
+Los ojos de tu mascota siguen el cursor o el dedo.
+
+En **Reloj y avance** eliges cómo se ve el tiempo: anillo, reloj, barra (tu
+mascota va sentada en ella) o bloques; y los números: clásicos, modernos o retro.
+
+La app funciona en **vertical y horizontal**, en **español e inglés**.
 
 ### 2. Elige cuánto tiempo
 
@@ -51,8 +57,9 @@ La app funciona en **vertical y horizontal**.
 
 - Primero ves una **cuenta regresiva** de 5 segundos. Puedes cambiarla (de 1 a
   60 s), quitarla, saltarla con «Empezar ya» o cancelar.
-- Una **campana** suena al empezar, al pausar, en cada cambio de bloque y al
-  terminar. Es siempre la misma.
+- Una **campana** suena al empezar y al pausar. Para el cambio de bloque y el final
+  eliges la **alarma**: campana, largo, sencillo, nítido, alegre o positivo.
+- Puedes elegir si la **siguiente ronda** y las **pausas** empiezan solas.
 - Dos **alarmas previas**, con un sonido distinto, avisan cuando faltan 10 y 5
   minutos para terminar la sesión. Puedes cambiar los minutos (de 1 a 60) o
   apagarlas.
@@ -84,6 +91,8 @@ La mascota celebra y puedes **elegir otro tiempo**, **repetir** el mismo o
   y tu **racha** de días seguidos. También tus mejores horas y un mapa del año.
 - Si le pones **nombre a la actividad** (opcional), ves en qué invertiste tu
   tiempo.
+- Puedes crear **proyectos con meta** de horas, por semana o en total, y ver a
+  dónde va tu tiempo por proyecto o por actividad.
 - Puedes ponerte una **meta diaria** (opcional).
 
 ### Ajustes
@@ -187,6 +196,9 @@ js/audio.js           campana, alarma y audio en segundo plano
 js/music.js           música generada en el dispositivo
 js/mascots.js         mascotas, escenarios, accesorios y pausas activas
 js/stats.js           resumen por día, semana, mes y año
+js/projects.js        proyectos y sus metas
+js/faces.js           formas de mostrar el avance y los números
+js/i18n.js            textos en inglés
 js/clock.js           vista Solo reloj y sus colores
 js/plans.js           métodos de estudio y armado de sesiones
 js/store.js           guardado local, estadísticas y niveles

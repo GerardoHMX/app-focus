@@ -139,26 +139,34 @@ function generate(id) {
 const noiseBuf = (id) => (cache[id] ||= generate(id));
 
 // Notas de cada sonido: [frecuencia, segundo en que entra].
-// campana: empezar, pausar, cambio de bloque y final.
-// aviso: falta poco para terminar (distinto, para no confundirlo con el final).
+// decay: qué tan rápido se apaga; tones: armónicos [múltiplo, volumen].
+const BELL_TONES = [[1, 1], [2, 0.42], [3.01, 0.22], [4.2, 0.1]];
+const SOFT_TONES = [[1, 1], [2, 0.18], [3, 0.06]];
 const BELLS = {
   campana: { secs: 1.9, notes: [[1046.5, 0], [1318.5, 0.16], [1568, 0.32]] },
+  largo: { secs: 5, decay: 0.8, tones: [[1, 1], [2.01, 0.5], [2.76, 0.3], [5.4, 0.08]], notes: [[392, 0], [523.3, 1.2]] },
+  sencillo: { secs: 0.9, decay: 9, tones: SOFT_TONES, notes: [[880, 0], [880, 0.3]] },
+  nitido: { secs: 1.2, decay: 7, tones: [[1, 1], [2.76, 0.5], [5.4, 0.25]], notes: [[2093, 0], [2093, 0.18], [2637, 0.36]] },
+  alegre: { secs: 1.9, decay: 5, tones: SOFT_TONES, notes: [[783.99, 0], [987.77, 0.13], [1174.7, 0.26], [1568, 0.39], [1174.7, 0.6], [1568, 0.73]] },
+  positivo: { secs: 2.4, decay: 2.2, tones: SOFT_TONES, notes: [[523.25, 0], [783.99, 0.22], [1046.5, 0.44], [1318.5, 0.44]] },
+  // Falta poco para terminar: distinto a todos, para no confundirlo con el final.
   aviso: { secs: 2.6, notes: [[1318.5, 0], [987.8, 0.22], [1318.5, 0.8], [987.8, 1.02]] }
 };
+export const ALARMS = { campana: 'Campana', largo: 'Largo', sencillo: 'Sencillo', nitido: 'Nítido', alegre: 'Alegre', positivo: 'Positivo' };
 
 function getChime(id = 'campana') {
+  if (!BELLS[id]) id = 'campana';
   if (chimes[id]) return chimes[id];
-  const { secs, notes } = BELLS[id];
+  const { secs, notes, decay = 3.2, tones = BELL_TONES } = BELLS[id];
   const len = Math.floor(SR * secs);
   const out = new Float32Array(len);
-  const partials = [[1, 1], [2, 0.42], [3.01, 0.22], [4.2, 0.1]];
   for (const [f, start] of notes) {
     const s0 = Math.floor(start * SR);
     for (let i = s0; i < len; i++) {
       const t = (i - s0) / SR;
-      const env = Math.exp(-t * 3.2) * Math.min(1, t * 400);
+      const env = Math.exp(-t * decay) * Math.min(1, (len - i) / (SR * 0.05)) * Math.min(1, t * 400);
       let v = 0;
-      for (const [m, a] of partials) v += Math.sin(TAU * f * m * t) * a;
+      for (const [m, a] of tones) v += Math.sin(TAU * f * m * t) * a;
       out[i] += v * env;
     }
   }
@@ -320,10 +328,10 @@ function handOff() {
   });
 }
 
-// Alarma: la campana varias veces.
-export function ring(times = 3) {
+// Alarma: el sonido elegido, varias veces.
+export function ring(times = 3, bell = 'campana') {
   clearTimeout(previewTimer);
-  const c = getChime();
+  const c = getChime(bell);
   const gap = Math.floor(SR * 0.35);
   const out = new Float32Array((c.length + gap) * times);
   const cg = chimeGain() / CHIME_PEAK * 0.85; // sola, puede sonar más fuerte

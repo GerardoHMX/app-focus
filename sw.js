@@ -1,9 +1,9 @@
 // Service worker: permite instalar la app y usarla sin internet.
 // Sube el número de versión cada vez que publiques cambios.
-const VERSION = 'buho-focus-v15';
+const VERSION = 'buho-focus-v16';
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'firebase-config.js',
-  'js/app.js', 'js/store.js', 'js/plans.js', 'js/stats.js', 'js/clock.js', 'js/mascots.js', 'js/audio.js', 'js/music.js', 'js/sync.js',
+  'js/app.js', 'js/store.js', 'js/plans.js', 'js/stats.js', 'js/clock.js', 'js/faces.js', 'js/projects.js', 'js/i18n.js', 'js/mascots.js', 'js/audio.js', 'js/music.js', 'js/sync.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'
 ];
 

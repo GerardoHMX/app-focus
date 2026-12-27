@@ -32,6 +32,9 @@ export const MASCOTS = {
   castor: {
     name: 'Castor', theme: 'bosque', themeName: 'Río del bosque', themeColor: '#EFE6D8', noise: 'piano'
   },
+  gato: {
+    name: 'Gato', theme: 'azotea', themeName: 'Azotea de noche', themeColor: '#1D1E24', noise: 'lofi'
+  },
   // Sin mascota: solo el reloj, con el color de fondo que elija la persona.
   ninguna: { name: 'Solo reloj', theme: 'reloj', themeName: 'Solo reloj' }
 };
@@ -154,7 +157,26 @@ const BEAVER = (lvl) => `
   ${acc(lvl, scarf(37, 93, 80), glasses(53, 77, 45, 9), cap(65, 8))}
 </svg>`;
 
-const DRAW = { buho: OWL, ballena: WHALE, capibara: CAPYBARA, robot: ROBOT, nino: KID(false), nina: KID(true), castor: BEAVER };
+// Tiene dos colas: una sentada y otra que cuelga cuando va sobre la barra de avance.
+const CAT = (lvl) => `
+<svg class="m-svg" viewBox="0 0 120 124" overflow="visible" aria-hidden="true">
+  <path class="cat-tail tail-sit" d="M86 112 q30 2 26 -24 q-2 -12 -12 -10" fill="none" stroke="#D5D6DC" stroke-width="10" stroke-linecap="round"/>
+  <path class="cat-tail tail-hang" d="M84 114 q20 6 16 26 q-4 16 -16 8" fill="none" stroke="#D5D6DC" stroke-width="10" stroke-linecap="round"/>
+  <path class="wing wl" d="M36 78 q-14 14 -6 32 q10 -2 14 -16z" fill="#D5D6DC"/>
+  <path class="wing wr" d="M84 78 q14 14 6 32 q-10 -2 -14 -16z" fill="#D5D6DC"/>
+  <path d="M60 64 C92 64 96 100 92 120 H28 C24 100 28 64 60 64Z" fill="#EDEDF1"/>
+  <ellipse cx="60" cy="102" rx="17" ry="16" fill="#FFFFFF"/>
+  <path d="M26 46 L28 10 L52 26Z M94 46 L92 10 L68 26Z" fill="#EDEDF1"/>
+  <path d="M32 34 L33 20 L43 27Z M88 34 L87 20 L77 27Z" fill="#F2A7B5"/>
+  <ellipse cx="60" cy="48" rx="37" ry="29" fill="#EDEDF1"/>
+  <g class="eyes"><g class="blink"><ellipse cx="45" cy="47" rx="5.5" ry="7.5" fill="#22242C"/><ellipse cx="75" cy="47" rx="5.5" ry="7.5" fill="#22242C"/><circle cx="47" cy="44" r="1.8" fill="#fff"/><circle cx="77" cy="44" r="1.8" fill="#fff"/></g></g>
+  <path d="M56.5 57h7l-3.5 4.5z" fill="#F2A7B5"/>
+  <path d="M60 61.5q-4 5 -8 1.5M60 61.5q4 5 8 1.5M30 54l-13 -3M30 60l-13 2M90 54l13 -3M90 60l13 2" fill="none" stroke="#8B8D98" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M46 119h9M65 119h9" stroke="#C3C5CE" stroke-width="5" stroke-linecap="round"/>
+  ${acc(lvl, scarf(34, 86, 74), glasses(45, 75, 47, 12), cap(60, 4))}
+</svg>`;
+
+const DRAW = { buho: OWL, ballena: WHALE, capibara: CAPYBARA, robot: ROBOT, nino: KID(false), nina: KID(true), castor: BEAVER, gato: CAT };
 
 export function mascotSVG(id, lvl = 1) {
   return (DRAW[id] || OWL)(lvl);
@@ -177,6 +199,11 @@ const shelf = (y, seed) => {
 };
 
 const SCENES = {
+  gato: `<circle cx="300" cy="46" r="20" fill="#E9E4D0" opacity=".9"/>
+    <circle class="tw" cx="60" cy="40" r="1.8" fill="#fff"/><circle class="tw" cx="150" cy="26" r="1.5" fill="#fff" style="animation-delay:.8s"/><circle class="tw" cx="220" cy="70" r="1.8" fill="#fff" style="animation-delay:1.4s"/>
+    <path d="M0 240V150h50v-24h44v40h40v-30h56v44h50v-54h50v34h70v80z" fill="#2B2D37"/>
+    <path d="M62 140h8v8h-8zM78 140h8v8h-8zM150 150h8v8h-8zM254 146h8v8h-8zM272 146h8v8h-8zM320 176h8v8h-8z" fill="#F5C96B" opacity=".55"/>
+    <path d="M0 214H360V240H0Z" fill="#363946"/>`,
   buho: `<path d="M0 200 Q90 160 180 190 T360 180 V240 H0Z" fill="#253154"/>
     <circle class="tw" cx="40" cy="40" r="2" fill="#F4EEDC"/><circle class="tw" cx="120" cy="24" r="1.6" fill="#F4EEDC" style="animation-delay:.7s"/>
     <circle class="tw" cx="250" cy="50" r="2.2" fill="#F4EEDC" style="animation-delay:1.3s"/><circle class="tw" cx="320" cy="110" r="1.5" fill="#F4EEDC" style="animation-delay:.4s"/>
